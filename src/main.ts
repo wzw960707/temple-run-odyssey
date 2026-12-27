@@ -49,11 +49,16 @@ function toast(text: string) {
   clearTimeout(noticeTimer)
   noticeTimer = window.setTimeout(() => notice.classList.remove('visible'), 2000)
 }
-let warned = false
 function persist() {
-  if (!save(p) && !warned) {
-    toast('无法写入本地存档，进度仅在本次页面内有效')
-    warned = true
+  const saved = save(p)
+  let warning = document.getElementById('storage-warning')
+  if (saved) warning?.remove()
+  else if (!warning) {
+    warning = document.createElement('div')
+    warning.id = 'storage-warning'
+    warning.setAttribute('role', 'alert')
+    warning.textContent = '无法写入存档，进度仅在本页有效'
+    document.body.append(warning)
   }
 }
 function commit() {
@@ -84,7 +89,8 @@ function show(screenName: 'home' | Panel, index = 0, keepScroll = false) {
           p.best,
           p.coins,
           !p.sound,
-          tasks.some((_, i) => taskInfo(p, i).ready),
+          tasks.some((_, i) => taskInfo(p, i).daily && taskInfo(p, i).ready),
+          tasks.some((_, i) => !taskInfo(p, i).daily && taskInfo(p, i).ready),
         )
       : panel(p, screen, selected)
   if (keepScroll) app.querySelector('.inside')!.scrollTop = scroll
@@ -196,6 +202,7 @@ function stop() {
   cancelAnimationFrame(frame)
   sound.stop()
   screen = 'pause'
+  pointer = undefined
   commit()
   document.getElementById('overlay')!.innerHTML = pause(p)
 }
@@ -243,7 +250,7 @@ function act(command: string) {
         persist()
         show(screen as Panel, selected, true)
         toast('奖励已领取')
-      }
+      } else if (screen === 'quests') show('quests', 0, true)
       break
     case 'purchase':
       if (purchase(p, b as Purchase, Number(c))) {
@@ -332,7 +339,7 @@ window.addEventListener('keydown', (e) => {
   }
 })
 app.addEventListener('pointerdown', (e) => {
-  if (screen !== 'play' || (e.target as HTMLElement).closest('button')) return
+  if (pointer || screen !== 'play' || !e.isPrimary || (e.target as HTMLElement).closest('button')) return
   pointer = { x: e.clientX, y: e.clientY, id: e.pointerId }
   app.setPointerCapture(e.pointerId)
 })
@@ -346,12 +353,16 @@ function swipe(e: PointerEvent) {
 }
 app.addEventListener('pointermove', swipe)
 app.addEventListener('pointerup', (e) => {
+  if (pointer?.id !== e.pointerId) return
   swipe(e)
   pointer = undefined
 })
-app.addEventListener('pointercancel', () => (pointer = undefined))
+app.addEventListener('pointercancel', (e) => {
+  if (pointer?.id === e.pointerId) pointer = undefined
+})
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) stop()
+  else if (screen === 'home' || screen === 'quests') show(screen, selected, true)
 })
 window.addEventListener('blur', stop)
 window.addEventListener('pagehide', () => {

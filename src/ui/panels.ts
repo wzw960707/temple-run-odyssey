@@ -1,5 +1,5 @@
 import { CHAPTERS, ENDING, PROLOGUE, chapterLength, objectives, pad } from '../data/chapters'
-import { heroes, items, maxLevel, powers, price, skins, strength, talents } from '../data/items'
+import { heroes, items, maxLevel, powers, price, shockCharge, skins, strength, talents } from '../data/items'
 import { REALMS, chapterRealms } from '../data/realms'
 import { taskInfo, tasks, type Profile } from '../game/profile'
 import type { Run } from '../game/run'
@@ -107,7 +107,7 @@ function shop(p: Profile, selection: number) {
         return `<article style="--accent:${item.color}">
       <button class="relic" data-action="select:${i}" aria-label="预览${item.name}" aria-pressed="${selection === i}">${icon(item.icon, 28)}</button>
       <div><h3>${item.name} <small>Lv. ${level}</small></h3><p>${item.description}</p>
-      <strong>${strength(id, level)}${max ? '' : ' → ' + strength(id, level + 1)} ${item.unit}</strong></div>
+      <strong>${strength(id, level)}${max ? '' : ' → ' + strength(id, level + 1)} ${item.unit}${id === 'shock' ? `<br>充能 +${shockCharge(level)}${max ? '' : ' → +' + shockCharge(level + 1)}%` : ''}</strong></div>
       ${buy('purchase:power:' + i, max ? '已满级' : '升级', price(level), max)}
     </article>`
       })

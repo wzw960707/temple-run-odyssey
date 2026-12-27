@@ -85,7 +85,7 @@ export class Particles {
     this.sparks = []
   }
   burst(x: number, y: number, z: number, color: string, count: number) {
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < count && this.sparks.length < 144; i++) {
       const angle = Math.random() * Math.PI * 2,
         v = Math.random() * 7
       this.sparks.push({
@@ -117,7 +117,8 @@ export class Particles {
       s.z += s.vz * dt
       s.vy -= 12 * dt
       const size = Math.max(0.01, 0.16 - s.age * 0.3)
-      b.glow(s.color, s.x, s.y, s.z, size, size, size, s.age * 6)
+      b.addShape('gem', s.color, s.x, s.y, s.z, size * 0.67, size * 1.7, size * 0.67, 0, 0, s.age * 6, true)
+      if (s.age < 0.24) b.halo(s.color, s.x, s.y, s.z, size * 3.5)
     }
     this.sparks = this.sparks.filter((s) => s.age < 0.5)
   }

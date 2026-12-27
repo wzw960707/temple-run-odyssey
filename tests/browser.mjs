@@ -32,6 +32,29 @@ try {
     page.on('response', (res) => {
       if (res.status() >= 400) errors.push(res.status() + ' ' + res.url())
     })
+    // Track live WebGL handles, independently of the engine's renderer.info.
+    await page.addInitScript(() => {
+      const gl = WebGL2RenderingContext.prototype
+      window.resources = {}
+      for (const kind of ['Texture', 'Buffer', 'Program']) {
+        const make = gl['create' + kind],
+          drop = gl['delete' + kind]
+        const live = new WeakSet()
+        window.resources[kind] = 0
+        gl['create' + kind] = function (...args) {
+          const handle = make.apply(this, args)
+          if (handle) {
+            live.add(handle)
+            window.resources[kind]++
+          }
+          return handle
+        }
+        gl['delete' + kind] = function (handle) {
+          if (live.delete(handle)) window.resources[kind]--
+          return drop.call(this, handle)
+        }
+      }
+    })
     await page.goto('http://' + host + ':' + port, { waitUntil: 'networkidle' })
     await page.locator('.home').waitFor()
     await page.evaluate(() => document.fonts.ready)
@@ -111,6 +134,17 @@ try {
       }
       console.log('3D preview reached realm', 11 * (era + 1))
     }
+    // Repeat the exact same sequence after warming all instance capacities.
+    const snapshots = []
+    for (let pass = 0; pass < 3; pass++) {
+      for (const era of [0, 2, 6, 9]) {
+        await page.selectOption('#era', String(era))
+        await checkCanvas(page, era * 11)
+      }
+      snapshots.push(await page.evaluate(() => ({ ...window.resources })))
+    }
+    console.log('Atlas WebGL handle counts', snapshots)
+    assert.deepEqual(snapshots[2], snapshots[0], 'repeating an atlas tour releases transient WebGL resources')
   }
   await act(page, 'home')
   console.log('Atlas navigation and WebGL frames passed')
@@ -124,6 +158,25 @@ try {
   await page.keyboard.press('Space')
   await page.waitForFunction(() => !document.getElementById('skill').classList.contains('charged'))
   await shot(page, 'endless')
+  const frameSample = await page.evaluate(async () => {
+    const frames = []
+    let last = performance.now()
+    for (let i = 0; i < 10; i++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      const now = performance.now()
+      frames.push(now - last)
+      last = now
+    }
+    const c = document.querySelector('.world canvas[data-realm]')
+    const gl = c.getContext('webgl2')
+    const info = gl.getExtension('WEBGL_debug_renderer_info')
+    return {
+      size: [c.width, c.height],
+      software: !!info && /swiftshader|llvmpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)),
+      medianMs: Math.round(frames.sort((a, b) => a - b)[5]),
+    }
+  })
+  console.log('Desktop RAF sample', frameSample)
   await page.keyboard.press('Escape')
   await page.locator('.paused').waitFor()
   const paused = await page.locator('#meters').innerText()
@@ -186,8 +239,11 @@ try {
   await act(page, 'shop')
   await checkCanvas(page, 0)
   assert.equal(await page.locator('.store article').count(), 10)
-  await act(page, 'select:1')
-  await checkCanvas(page, 0)
+  for (const id of [2, 3, 4, 5, 6, 7, 8, 9, 0, 1]) {
+    await act(page, 'select:' + id)
+    await checkCanvas(page, 0)
+    assert.equal(await page.locator('.relic[aria-pressed=true]').getAttribute('data-action'), 'select:' + id)
+  }
   await act(page, 'purchase:power:1')
   await checkCanvas(page, 0)
   assert.equal((await getSave()).levels.shield, 2)
@@ -224,7 +280,17 @@ try {
   await act(page, 'atlas')
   await page.selectOption('#era', '6')
   await checkCanvas(page, 66)
-  await act(page, 'travel:66')
+  // Use a reproducible no-input route for the failure/settlement check. Only
+  // the seed draw is fixed, leaving movement, timing and rewards untouched.
+  await page.locator('[data-action="travel:66"]').evaluate((button) => {
+    const random = Math.random
+    try {
+      Math.random = () => 0.000002
+      button.click()
+    } finally {
+      Math.random = random
+    }
+  })
   await checkCanvas(page, 66)
   await page.locator('.finish').waitFor({ timeout: 45000 })
   await shot(page, 'finish')
@@ -266,6 +332,46 @@ try {
   await shot(mobile, 'phone-run')
   await act(mobile, 'pause')
   await mobile.locator('.paused').waitFor()
+  await act(mobile, 'home')
+  await act(mobile, 'quests')
+  await act(mobile, 'claim:0')
+  await act(mobile, 'home')
+  await act(mobile, 'chapters')
+  await act(mobile, 'challenge:0')
+  await checkCanvas(mobile, 0)
+  await shot(mobile, 'phone-chapter')
+  await act(mobile, 'pause')
+  await act(mobile, 'home')
+  await mobile.evaluate(() => {
+    const key = 'astral-temple.save.v1'
+    const p = JSON.parse(localStorage.getItem(key))
+    p.coins = 900
+    localStorage.setItem(key, JSON.stringify(p))
+  })
+  await mobile.reload({ waitUntil: 'networkidle' })
+  for (const [name, actions] of [
+    ['hero', ['hero:1', 'skin:1', 'talent:0']],
+    ['shop', ['power:1']],
+  ]) {
+    await act(mobile, name)
+    for (const item of actions) {
+      await checkCanvas(mobile, 0)
+      await mobile.locator('[data-action="purchase:' + item + '"]').tap()
+    }
+    await checkCanvas(mobile, 0)
+    await shot(mobile, 'phone-' + name)
+    await act(mobile, 'home')
+  }
+  // Simulate a corrupted main copy, then reload and ensure all four purchases survive.
+  await mobile.evaluate(() => localStorage.setItem('astral-temple.save.v1', '{'))
+  await mobile.reload({ waitUntil: 'networkidle' })
+  await act(mobile, 'audio')
+  const restored = await mobile.evaluate(() => JSON.parse(localStorage.getItem('astral-temple.save.v1')))
+  assert.deepEqual(
+    [restored.coins, restored.hero, restored.skin, restored.talents[0], restored.levels.shield],
+    [440, 1, 1, 2, 2],
+  )
+  console.log('Touch purchases, mobile chapter, daily claim and backup recovery passed')
   await mobile.close()
   assert.deepEqual(errors, [])
   console.log('PASS', mode, 'desktop and phone · no runtime, console or HTTP errors')

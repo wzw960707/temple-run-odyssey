@@ -7,7 +7,13 @@ export function actionButton(action: string, label: string, name: Icon, primary 
   return `<button data-action="${action}" class="action ${primary ? 'primary' : ''}"><span><i></i>${icon(name, 33)}${label}<i></i></span></button>`
 }
 
-export function home(best: number, balance: number, muted: boolean, rewards: boolean) {
+export function home(
+  best: number,
+  balance: number,
+  muted: boolean,
+  dailyReady: boolean,
+  trophyReady: boolean,
+) {
   const menu = [
     ['hero', '探险家'],
     ['shop', '商店'],
@@ -25,7 +31,7 @@ export function home(best: number, balance: number, muted: boolean, rewards: boo
       <div class="english">Astral Temple</div>
     </div>
     <div class="modes">${actionButton('endless', '无尽百界', 'Loop')}${actionButton('chapters', '章节挑战', 'Swords', false)}</div>
-    <nav>${menu.map(([key, label]) => `<button data-action="${key}">${glyph(key)}${label}${key === 'quests' && rewards ? '<em class="dot"></em>' : ''}</button>`).join('')}</nav>
+    <nav>${menu.map(([key, label]) => `<button data-action="${key}">${glyph(key)}${label}${(key === 'quests' && dailyReady) || (key === 'trophy' && trophyReady) ? '<em class="dot"></em>' : ''}</button>`).join('')}</nav>
     <button data-action="guide" class="guide">${icon('Keyboard', 22)}操作指南</button>
   </section>`
 }

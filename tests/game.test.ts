@@ -237,6 +237,8 @@ describe('save, rewards, purchases', () => {
     expect(save(p)).toBe(true)
     expect(readProfile()).toEqual(p)
     storage.set(SAVE_KEY, '{')
+    expect(readProfile()).toEqual(p)
+    storage.set(SAVE_KEY + '.backup', '{')
     expect(readProfile()).toEqual(newProfile())
     storage.set(SAVE_KEY, '{"coins":-20,"hero":7,"owned":[7],"unlocked":[-1,0,0,420],"levels":{"slow":444}}')
     expect(readProfile()).toEqual(newProfile())
@@ -345,4 +347,72 @@ describe('long runs, branches and chapter outcomes', () => {
     expect(finishLine(50).reward).toBe(0)
     expect(profile.completed).toEqual([0])
   })
+})
+
+describe('play review regressions', () => {
+  it.each(['hurdle', 'gap', 'gate', 'fire'] as const)(
+    'an immediate or delayed response to the %s cue works',
+    (kind) => {
+      for (const speed of ['normal', 'slow', 'boost'] as const) {
+        for (const delay of [0, 0.28, 0.45]) {
+          const g = testRun({ kind, s: 31, lane: 0, wide: true })
+          if (speed !== 'normal') g.duration[speed] = 4
+          while (!g.actionHint && g.distance < 31) g.advance(1 / 60)
+          expect(g.actionHint?.kind).toBe(kind)
+          g.advance(delay)
+          g.control(kind === 'hurdle' || kind === 'gap' ? 'jump' : 'slide')
+          g.advance(1)
+          expect(g.threatened).toBe(0)
+        }
+      }
+    },
+  )
+  it('stops directing the player to change lanes once their target is clear', () => {
+    const g = testRun(block(12))
+    expect(g.actionHint).toBeDefined()
+    g.control('left')
+    expect(g.actionHint).toBeUndefined()
+  })
+  it('queues only landing-adjacent jumps and cancels the queue on slide', () => {
+    for (const slide of [true, false]) {
+      const g = testRun()
+      g.control('jump')
+      g.advance(0.83)
+      g.control('jump')
+      expect(g.jumps).toBe(1)
+      if (slide) g.control('slide')
+      g.advance(0.13)
+      expect(g.jumps).toBe(slide ? 1 : 2)
+    }
+  })
+  it('does not count a countdown exit or reward it', () => {
+    const g = testRun()
+    g.checkpoint()
+    expect(g.profile.daily.runs).toBe(0)
+    expect(claim(g.profile, 0)).toBe(false)
+    g.advance(0.2)
+    g.checkpoint()
+    g.checkpoint()
+    expect(g.profile.daily.runs).toBe(1)
+  })
+  it('improves shock beyond the last obstacle without exceeding the cap', () => {
+    for (let level = 1; level <= 5; level++) {
+      const g = testRun()
+      g.energy = 0
+      g.profile.levels.shock = level
+      g.pickup('shock')
+      expect(g.energy).toBe(12 * (level - 1))
+      g.energy = 99
+      g.pickup('shock')
+      expect(g.energy).toBeLessThanOrEqual(100)
+    }
+  })
+})
+
+it('does not unlock an atlas destination before movement', () => {
+  const g = new Run(newProfile(), { start: 66, challenge: false, seed: 123 })
+  g.checkpoint()
+  expect(g.profile.unlocked).toEqual([0])
+  g.advance(0.05)
+  expect(g.profile.unlocked).toEqual([0, 66])
 })

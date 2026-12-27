@@ -5,6 +5,9 @@ import type { Run, Signal } from '../game/run'
 import { format, round } from './home'
 import { coin, icon } from './icons'
 
+const effectIcons = Object.fromEntries(powers.map((id) => [id, icon(items[id].icon, 21)]))
+const compact = (n: number) => (n < 1000000 ? format(n) : Math.floor(n / 100000) / 10 + 'M')
+
 export const gameShell = () => `<div class="stage">
  <div class="world"></div><div class="speed-lines"></div><div class="danger"></div>
  <div class="hud">
@@ -48,6 +51,11 @@ export class Hud {
     if (s === 'spring') text = '弹簧起跳'
     if (s === 'coin' && g.combo % 10 === 0) text = g.combo + ' 连击'
     if (!text) return
+    if (s === 'hurt') {
+      this.el('feedback').hidden = true
+      this.messageUntil = 0
+      return
+    }
     const el = this.el('feedback')
     el.textContent = text
     el.hidden = false
@@ -68,9 +76,9 @@ export class Hud {
       this.el('combo').innerHTML = combo
       this.lastCombo = combo
     }
-    this.write('score', format(g.score))
-    this.write('cash', format(g.coins))
-    this.write('meters', format(g.distance) + ' m')
+    this.write('score', compact(g.score))
+    this.write('cash', compact(g.coins))
+    this.write('meters', compact(g.distance) + ' m')
     this.stage.classList.toggle('fast', g.speed > 21 || g.flying)
     this.stage.classList.toggle('alarm', g.close)
     if (this.lastRegion !== g.section) {
@@ -93,7 +101,7 @@ export class Hud {
       .filter((id) => g.active(id))
       .map(
         (id) =>
-          `<div style="color:${items[id].color}">${icon(items[id].icon, 21)}<span>${items[id].name}${id === 'shield' ? '' : ' ' + Math.ceil(g.duration[id]!) + 's'}</span></div>`,
+          `<div style="color:${items[id].color}">${effectIcons[id]}<span>${items[id].name}${id === 'shield' ? '' : ' ' + Math.ceil(g.duration[id]!) + 's'}</span></div>`,
       )
       .join('')
     if (effects !== this.lastEffects) {
@@ -142,7 +150,7 @@ export class Hud {
       this.el('hint').innerHTML = banner
       this.lastBanner = banner
     }
-    this.el('realm-intro').hidden = g.time >= this.introUntil || !!banner
+    this.el('realm-intro').hidden = g.time >= this.introUntil || !!banner || g.combo > 1
     this.el('feedback').hidden = g.time > this.messageUntil
   }
 }

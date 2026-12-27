@@ -1,6 +1,6 @@
 import { CHAPTERS, chapterLength, TRACK_LENGTH, type Objective } from '../data/chapters'
 import { REALMS } from '../data/realms'
-import { strength, type Power } from '../data/items'
+import { shockCharge, strength, type Power } from '../data/items'
 import { refreshDay, type Profile } from './profile'
 import {
   entityX,
@@ -67,6 +67,7 @@ export class Run {
   comboTime = 0
   selected: Lane = 0
   previous: Direction = 1
+  private jumpBuffer = 0
   private branchSeed = 0
   result: Result = 'running'
   cause: Hazard | 'turn' | null = null
@@ -85,7 +86,6 @@ export class Run {
     private emit: EventSink = () => {},
   ) {
     this.track = this.makeStretch()
-    this.discover()
     if (profile.hero === 1) this.duration.shield = Infinity
   }
   get progress() {
@@ -126,13 +126,20 @@ export class Run {
     )
   }
   get actionHint() {
-    return this.track.entities.find(
-      (e) =>
-        !e.spent &&
-        isHazard(e) &&
-        e.s >= this.progress &&
-        e.s - this.progress < Math.min(24, this.speed * 1.44),
-    )
+    // An imperative cue should be safe to follow as soon as it appears.
+    // Estimate travel through the end of a slow/boost instead of extrapolating it.
+    const modifier = this.active('slow') ? 'slow' : this.active('boost') ? 'boost' : undefined
+    const scale = modifier === 'slow' ? 0.57 : modifier === 'boost' ? 1.31 : 1
+    const modifierTime = modifier ? this.duration[modifier]! : 0
+    return this.track.entities.find((e) => {
+      if (e.spent || !isHazard(e) || e.s < this.progress) return false
+      const changeLane = e.kind === 'pillar' || e.kind === 'rock'
+      if (changeLane && e.lane !== this.lane) return false
+      const window = changeLane ? 1.12 : 0.68
+      const modified = Math.min(window, modifierTime)
+      const reach = this.speed * (modified + (window - modified) / scale)
+      return e.s - this.progress <= reach + 0.55
+    })
   }
   active(p: Effect) {
     return (this.duration[p] ?? 0) > 0
@@ -157,16 +164,23 @@ export class Run {
         this.emit('turn')
         return
       }
-      this.lane = Math.max(-1, Math.min(1, this.lane + direction)) as Lane
+      if (this.lane === direction) return
+      this.lane = (this.lane + direction) as Lane
       this.emit('move')
     }
-    if (key === 'jump' && !this.airborne && !this.flying) {
+    if (key === 'jump' && !this.flying) {
+      if (this.airborne) {
+        if (this.vy < 0) this.jumpBuffer = 0.12
+        return
+      }
+      this.jumpBuffer = 0
       this.vy = this.active('boots') ? 13.5 : 10.4
       this.sliding = 0
       this.jumps++
       this.emit('jump')
     }
     if (key === 'slide' && this.sliding < 0.12 && !this.flying) {
+      this.jumpBuffer = 0
       this.vy = -20
       this.sliding = 0.9
       this.slides++
@@ -211,8 +225,10 @@ export class Run {
     this.items++
     const value = this.value(power)
     if (power === 'shield') this.duration.shield = Infinity
-    else if (power === 'shock') this.blast(value)
-    else if (power === 'luck') this.rainCount += value
+    else if (power === 'shock') {
+      this.blast(value)
+      this.energy = Math.min(100, this.energy + shockCharge(this.profile.levels.shock))
+    } else if (power === 'luck') this.rainCount += value
     else this.duration[power] = value * (this.profile.hero === 2 ? 1.3 : 1)
     if (power === 'rocket' || power === 'phase') this.threatened = 0
     if (power === 'rocket') this.sliding = 0
@@ -351,6 +367,7 @@ export class Run {
     }
   }
   private step(dt: number) {
+    if (this.distance === 0) this.discover()
     this.time += dt
     for (const p of Object.keys(this.duration) as Effect[]) {
       const remaining = this.duration[p]! - dt
@@ -383,6 +400,10 @@ export class Run {
       this.y = Math.max(0, this.y + this.vy * dt)
       if (!this.y && this.vy < 0) this.vy = 0
     }
+    if (this.jumpBuffer > 0) {
+      this.jumpBuffer = Math.max(0, this.jumpBuffer - dt)
+      if (!this.airborne && this.jumpBuffer > 0) this.control('jump')
+    }
     this.foot -= distance
     if (this.foot <= 0 && !this.airborne && !this.sliding) {
       this.foot = 3.4
@@ -408,7 +429,7 @@ export class Run {
       distance: Math.floor(this.distance),
       items: this.items,
       turns: this.turns,
-      runs: 1,
+      runs: this.distance > 0 ? 1 : 0,
     }
     p.coins += totals.coins - this.credited.coins
     for (const stats of [p.stats, p.daily]) {

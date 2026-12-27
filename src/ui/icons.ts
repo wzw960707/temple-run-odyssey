@@ -48,7 +48,7 @@ import {
   Infinity as Loop,
 } from 'lucide'
 
-const icons = {
+export const icons = {
   Volume2,
   VolumeX,
   Settings,

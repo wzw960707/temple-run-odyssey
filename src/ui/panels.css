@@ -808,3 +808,19 @@ select {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.panel-hero .exhibit,
+.panel-shop .exhibit {
+  min-height: clamp(184px, 27vh, 280px);
+}
+@media (max-width: 600px) {
+  .panel-hero .exhibit,
+  .panel-shop .exhibit {
+    min-height: clamp(140px, 19vh, 176px);
+  }
+}
+@media (max-height: 520px) {
+  .panel-hero .exhibit,
+  .panel-shop .exhibit {
+    min-height: 140px;
+  }
+}

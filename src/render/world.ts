@@ -1,12 +1,13 @@
 import * as T from 'three'
-import { items } from '../data/items'
+import { relicBadge } from './relic'
 import type { Run, Signal } from '../game/run'
 import { Solids, PI, GOLD, PALE } from './solids'
 import { sceneryBatch } from './decor'
 import { structure, nearObjects } from './course'
+import { Scarf } from './ribbon'
 import { adventurer, guardian } from './actors'
 import { Particles } from './particles'
-import { Deck, drawSky, badgeTexture } from './textures'
+import { Deck, drawSky } from './textures'
 
 const smooth = (x: number) => T.MathUtils.smoothstep(x, 0, 1)
 export class World {
@@ -20,10 +21,12 @@ export class World {
   private environment = new Solids()
   private road = new Solids()
   private actors = new Solids()
+  private scarf = new Scarf()
+  private rim = new T.DirectionalLight(0xb1ecff, 2.05)
   private deck = new Deck()
   private glints = new Particles()
-  private key = new T.DirectionalLight(0xffffff, 2.36)
-  private ambient = new T.HemisphereLight(0xffffff, 0xb09b97, 1.68)
+  private key = new T.DirectionalLight(0xffffff, 3.18)
+  private ambient = new T.HemisphereLight(0xffffff, 0xd7b7af, 1.94)
   private fog = new T.Fog(0, 20, 95)
   private item = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthWrite: false }))
   private sky = document.createElement('canvas')
@@ -35,12 +38,18 @@ export class World {
   private fov = 58
   private root: HTMLElement | undefined
   private low = false
+  private slowFrames = 0
+  private scale = 1
+  private exhibit = false
   constructor() {
     this.scene.fog = this.fog
-    this.key.position.set(-4, 8, 4)
+    this.key.position.set(-5, 7, 4)
+    this.rim.position.set(2, 4, -5)
     this.scene.add(
       this.ambient,
       this.key,
+      this.rim,
+      this.scarf,
       this.environment,
       this.road,
       this.actors,
@@ -57,6 +66,9 @@ export class World {
   mount(root: HTMLElement, low: boolean) {
     this.low = low
     this.root = root
+    this.scale = 1
+    this.slowFrames = 0
+    this.exhibit = !!root.closest('.panel-hero, .panel-shop')
     root.replaceChildren(this.sky, this.renderer.domElement)
     this.resize()
     delete this.renderer.domElement.dataset.realm
@@ -73,7 +85,8 @@ export class World {
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     this.renderer.setPixelRatio(
-      Math.min(devicePixelRatio, this.low ? 0.8 : 1.5, Math.sqrt((this.low ? 650000 : 1950000) / (w * h))),
+      Math.min(devicePixelRatio, this.low ? 0.8 : 1.5, Math.sqrt((this.low ? 650000 : 1950000) / (w * h))) *
+        this.scale,
     )
     this.renderer.setSize(w, h, false)
   }
@@ -82,16 +95,26 @@ export class World {
     const first = !this.lastTrack
     this.lastTrack = run.track
     this.gapMask = 'reset'
-    this.ambient.color.set(r.ambient)
-    this.key.color.set(r.keyLight)
+    this.ambient.color.set(r.ambient).lerp(new T.Color(0xfff9ed), 0.33)
+    this.key.color.set(r.keyLight).lerp(new T.Color(0xfff3ce), 0.24)
     this.fog.color.set(r.fog.color)
     this.fog.near = r.fog.near
-    this.fog.far = r.fog.far
+    this.fog.far = this.low ? Math.min(52, r.fog.far) : r.fog.far
     const ctx = this.sky.getContext('2d')!
-    ctx.drawImage(drawSky(r), 0, 0)
-    this.deck.setRealm(r)
+    if (this.exhibit) {
+      const bg = ctx.createRadialGradient(1022, 390, 8, 1022, 390, 602)
+      bg.addColorStop(0, '#357885')
+      bg.addColorStop(0.56, '#153a51')
+      bg.addColorStop(1, '#071628')
+      ctx.fillStyle = bg
+      ctx.fillRect(0, 0, 1400, 850)
+    } else ctx.drawImage(drawSky(r), 0, 0)
+    if (!this.exhibit) this.deck.setRealm(r)
     this.glints.setRealm(r)
-    sceneryBatch(this.environment, r)
+    if (!this.exhibit) {
+      sceneryBatch(this.environment, r)
+      this.environment.freeze()
+    }
     if (!first)
       this.root?.animate([{ filter: 'brightness(2.65) saturate(.3)' }, { filter: 'none' }], {
         duration: 660,
@@ -99,38 +122,9 @@ export class World {
       })
     const pickup = run.track.entities.find((e) => e.power)
     if (pickup) {
-      const item = items[pickup.power!]
       const mat = this.item.material
       mat.map?.dispose()
-      mat.map = badgeTexture((ctx) => {
-        ctx.fillStyle = '#142239'
-        ctx.strokeStyle = item.color
-        ctx.lineWidth = 10
-        ctx.beginPath()
-        ctx.arc(80, 80, 67, 0, PI * 2)
-        ctx.fill()
-        ctx.stroke()
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.fillStyle = item.color
-        ctx.font = 'bold 78px sans-serif'
-        ctx.fillText(
-          {
-            magnet: '磁',
-            shield: '盾',
-            phase: '幽',
-            rocket: '冲',
-            double: '×2',
-            slow: '时',
-            luck: '运',
-            boots: '跃',
-            shock: '震',
-            streak: '焰',
-          }[pickup.power!],
-          80,
-          86,
-        )
-      })
+      mat.map = relicBadge(pickup.power!)
       mat.needsUpdate = true
     }
   }
@@ -151,15 +145,31 @@ export class World {
   }
   draw(run: Run, dt: number, preview?: 'atlas' | 'chapters' | 'hero' | 'shop') {
     if (run.track !== this.lastTrack) this.setTrack(run)
+    if (!preview && !this.low && this.scale === 1) {
+      // One quality step after sustained slow frames. Do not churn the WebGL
+      // framebuffer after a single shader compile, a turn, or a pause.
+      this.slowFrames = dt > 0.043 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 2)
+      if (this.slowFrames >= 12) {
+        this.scale = this.camera.aspect < 0.89 ? 0.82 : 0.69
+        this.resize()
+      }
+    }
     const gaps = run.track.entities.filter((e) => e.kind === 'gap' && !e.shattered).map((e) => e.s)
-    if (gaps.join() !== this.gapMask) {
+    if (!this.exhibit && gaps.join() !== this.gapMask) {
       this.gapMask = gaps.join()
       structure(this.road, run.realm, run.track, gaps)
+      this.road.freeze()
       this.deck.breaks(gaps)
+    }
+    const exhibit = preview === 'hero' || preview === 'shop'
+    this.environment.visible = this.road.visible = this.deck.visible = !exhibit
+    if (!exhibit) {
+      this.environment.clip(run.progress, this.fog.far)
+      this.road.clip(run.progress, this.fog.far)
     }
     const item = run.track.entities.find((e) => e.power)
     this.item.visible = !!item && !item.spent
-    if (item) this.item.position.set(item.lane * 2.25, 1.39, -item.s)
+    if (item) this.item.position.set(item.lane * 2.25, 1.39 + Math.sin(run.time * 2.6) * 0.1, -item.s + 0.12)
     this.shake = Math.max(0, this.shake - dt)
     this.pressure += ((run.close ? 1 : 0) - this.pressure) * (1 - Math.exp(-dt * 3))
     const start = run.section === 0 ? 1 : smooth(run.progress / 8),
@@ -171,8 +181,17 @@ export class World {
     const b = this.actors
     b.clearFrame()
     this.glints.update(dt, run.progress, b)
-    nearObjects(b, run, x)
-    if (preview === 'hero') adventurer(b, run, 0, -8, Math.sin(run.time * 0.84) * 0.78)
+    nearObjects(b, run, x, this.fog.far)
+    if (exhibit) {
+      b.addShape('disc', '#122739', 0, -0.17, -8, 2.48, 0.34, 2.48)
+      b.addShape('disc', GOLD, 0, -0.09, -8, 2.51, 0.058, 2.51)
+      b.hoop(run.realm.accent, 0, 0.012, -8, 2.19, PI / 2)
+      b.hoop(GOLD, 0, 1.38, -8.88, 2.82)
+      b.halo('#4ac9bb', 0, 1.3, -8.85, 4.2)
+    }
+    this.scarf.visible = !preview || preview === 'hero'
+    if (preview === 'hero')
+      adventurer(b, run, 0, -8, PI + 0.32 + Math.sin(run.time * 0.84) * 0.43, this.scarf, true)
     if (preview === 'shop') {
       for (let i = 0; i < 5; i++) {
         const angle = run.time + i * PI * 0.4
@@ -193,11 +212,19 @@ export class World {
       }
     }
     if (!preview) {
-      adventurer(b, run, x, z, yaw)
-      guardian(b, run, x * 0.68, z, yaw, this.pressure)
+      adventurer(b, run, x, z, yaw, this.scarf)
+      guardian(
+        b,
+        run,
+        x * (this.camera.aspect < 0.89 ? 0.74 : 0.43),
+        z,
+        yaw,
+        this.pressure,
+        this.camera.aspect < 0.89,
+      )
     }
     if (this.shock > 0) {
-      this.shock -= dt
+      this.shock = Math.max(0, this.shock - dt)
       b.hoop('#fff6c6', x, 1, z, 2 + (0.56 - this.shock) * 44, PI / 2)
       b.hoop('#65fefa', x, 0.6, z, 1 + (0.56 - this.shock) * 36, PI / 2)
     }
@@ -217,9 +244,9 @@ export class World {
     const height = (vertical ? 4.92 : 4.23) + run.y * 0.34 + this.pressure * 0.54
     if (preview === 'shop' || preview === 'hero') {
       const height = preview === 'hero' ? 1.17 : 1.4
-      this.camera.position.set(0, height + 0.16, -4.29)
+      this.camera.position.set(0, height + 0.16, -4.41)
       this.camera.lookAt(0, height, -8)
-      this.camera.setViewOffset(aspect * 100, 100, -aspect * 20, 0, aspect * 100, 100)
+      this.camera.setViewOffset(aspect * 100, 100, -aspect * 23, 0, aspect * 100, 100)
     } else if (preview) {
       this.camera.clearViewOffset()
       this.camera.position.set(1.1 * Math.cos(run.time * 0.3), 3.25, -2)

@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-生产构建使用 `npm run build`，再执行 `npm run preview`。静态部署时将 `dist/` 内容放在站点根目录。页面会在首次用户手势后打开音频，失去焦点时自动暂停。存档位于当前来源的 localStorage，键为 `astral-temple.save.v1`。若浏览器禁止写入，游戏仍可在当前页面内运行。
+生产构建使用 `npm run build`，再执行 `npm run preview`。静态部署时将 `dist/` 内容放在站点根目录。页面会在首次用户手势后打开音频，失去焦点时自动暂停。存档位于当前来源的 localStorage，主键为 `astral-temple.save.v1`，另存一份 `.backup` 副本，主档 JSON 损坏时自动读取副本。若浏览器禁止写入，游戏仍可在当前页面内运行。
 
 ## 游戏
 
@@ -36,6 +36,7 @@ npm run dev
 npm test
 npm run build
 npm run check:browser
+npm run check:review
 npm run check:dev
 npm run verify
 ```
@@ -43,7 +44,8 @@ npm run verify
 - 单元测试覆盖场景注册、生成约束、移动碰撞、道具、存档与经济系统，并用正常游戏操作模拟通过全部章节和 110 界循环。
 - 浏览器脚本使用 Playwright Core。Linux 会检测常见 Chrome 和 Chromium 路径，也可以通过环境变量 `CHROME_PATH` 指定浏览器。脚本会自己启停 Vite，截图保存到已忽略的 `test-results/`。
 - `check:browser` 使用已生成的生产包，`check:dev` 则强制重新预构建开发依赖。两者均先打开图鉴，检查首次动态加载、WebGL 2 画布、桌面及手机交互、页面和控制台错误。
-- `verify` 执行单元测试、构建和生产浏览器检查，并遍历全部 110 个图鉴场景。
+- `check:review` 用生产包在桌面、竖屏和横屏定距复跑，控制页面帧时钟并通过键盘和 Chrome 触摸事件操作。截图、界面重叠检测和提交量记录在 `test-results/review/`。定距检查与正常时钟下的 `check:browser` 互补。
+- `verify` 执行单元测试、构建和生产浏览器检查，并遍历全部 110 个图鉴场景，重复切景校验 WebGL 纹理、缓冲区和程序的存活数量。
 
 ## 模块
 

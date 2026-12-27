@@ -39,6 +39,15 @@ export function entityX(e: Entity, t: number) {
   return e.lane * LANE
 }
 export const fullWidth = (kind: Kind) => ['hurdle', 'gate', 'gap', 'fire'].includes(kind)
+// Preserve the last decision window and leave room for a full jump at 20 m/s.
+const rhythms = [
+  [29, 58, 84, 107],
+  [34, 64, 86, 110],
+  [26, 61, 88, 111],
+  [32, 56, 80, 109],
+  [27, 62, 85, 112],
+  [35, 65, 87, 109],
+] as const
 const bossPatterns: Hazard[][] = [
   ['hurdle', 'gate', 'rock', 'gap'],
   ['fire', 'gap', 'fire', 'hurdle'],
@@ -80,7 +89,7 @@ export function makeTrack(
       })
     }
   }
-  const intro = section === 0 && (!challenge || index === 0)
+  const intro = section === 0 && index === 0
   coins(8, 8, 0)
   const trail = intro ? 0 : lane()
   const cycle = ((seed % powers.length) + section) % powers.length
@@ -91,9 +100,11 @@ export function makeTrack(
   function obstacle(kind: Hazard, s: number, track: Lane) {
     entities.push({ kind, s, lane: fullWidth(kind) ? 0 : track, wide: fullWidth(kind) })
   }
-  const rows = [31, 65, 87, 109]
+  const chapter = Math.floor(index / REALMS_PER_CHAPTER)
+  const signature = bossPatterns[chapter]
+  const rows = intro || boss ? [31, 65, 87, 109] : pick(rhythms)
   if (boss) {
-    bossPatterns[Math.floor(index / REALMS_PER_CHAPTER)].forEach((kind, i) => obstacle(kind, rows[i], lane()))
+    signature.forEach((kind, i) => obstacle(kind, rows[i], lane()))
   } else if (intro) {
     obstacle('hurdle', 31, 0)
     obstacle('gate', 65, 0)
@@ -101,27 +112,37 @@ export function makeTrack(
     entities.push({ kind: 'spring', s: 101, lane: -1 })
     obstacle('gap', 109, 0)
   } else {
-    const first = hazards[(index + section + Math.floor(rng() * hazards.length)) % hazards.length]
-    obstacle(first, 31, lane())
-    obstacle(pick(hazards), 65, lane())
-    if (section % 3 === 1) entities.push({ kind: 'boost', s: 79, lane: 0 })
-    else {
-      const kind = pick(hazards),
-        blocked = lane()
-      obstacle(kind, 87, blocked)
-      if (section > 2 && kind === 'pillar') obstacle('rock', 87, blocked === -1 ? 0 : -1)
+    const [opening, second, third, final] = rows
+    const kindFor = (previous?: Hazard): Hazard => {
+      const pool = rng() < 0.6 ? signature : hazards
+      return pick(pool.filter((kind) => kind !== previous))
     }
-    if (section % 3 === 0) {
-      entities.push({ kind: 'spring', s: 100, lane: 0 })
-      obstacle('gap', 109, 0)
-    } else obstacle(pick(hazards), 109, lane())
+    const first = kindFor()
+    const next = kindFor(first)
+    obstacle(first, opening, lane())
+    obstacle(next, second, lane())
+    let last = next
+    if (section % 3 === 1) entities.push({ kind: 'boost', s: third - 6, lane: 0 })
+    else {
+      const kind = kindFor(next),
+        blocked = lane()
+      last = kind
+      obstacle(kind, third, blocked)
+      if (section > 2 && kind === 'pillar') obstacle('rock', third, blocked === -1 ? 0 : -1)
+    }
+    if (section % 3 === 0 && last !== 'gap') {
+      entities.push({ kind: 'spring', s: final - 9, lane: 0 })
+      obstacle('gap', final, 0)
+    } else obstacle(kindFor(last), final, lane())
   }
   // Gold marks the safe lane or the arc over a break in the road.
   for (const s of rows) {
     const blocks = entities.filter((e) => e.s === s)
     const obstacle = blocks[0]
     if (!obstacle) continue
-    if (['hurdle', 'gap'].includes(obstacle.kind)) coins(s - 5, 5, intro && s === 109 ? -1 : 0, true)
+    if (['hurdle', 'gap', 'platform'].includes(obstacle.kind))
+      coins(s - 5, 5, intro && s === 109 ? -1 : 0, true)
+    else if (obstacle.kind === 'pendulum') coins(s + 3, 4, lane())
     else if (!obstacle.wide) {
       const safe = ([-1, 0, 1] as const).filter((l) => blocks.every((b) => b.lane !== l))
       coins(s - 8, 6, pick(safe))

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { Realm } from '../data/realms'
 import { mix } from '../data/realms'
+import { materialMaps, relief } from './materials'
 import { randomStream } from '../random'
 import { TRACK_LENGTH } from '../data/chapters'
 
@@ -16,6 +17,9 @@ const paint = (ctx: CanvasRenderingContext2D) => {
   return tex
 }
 
+// Fractal pits, a second grain at a different frequency and shallow oxidation
+// come from the same height field for every realm. Only the joints change.
+const grain = relief(512, 147)
 function tiles(r: Realm) {
   const ctx = canvas(512, 512),
     rand = randomStream(4823 + r.index)
@@ -122,21 +126,89 @@ function tiles(r: Realm) {
     shape(x, 256, 11, 4)
     ctx.fill()
   }
+  // A border of inlaid stepped keys, bolts and dark mortar frames the road.
+  for (const side of [0, 1]) {
+    ctx.save()
+    if (side) {
+      ctx.translate(w, 0)
+      ctx.scale(-1, 1)
+    }
+    ctx.fillStyle = stroke
+    ctx.fillRect(0, 0, 32, w)
+    ctx.fillStyle = '#c8944b'
+    ctx.fillRect(5, 0, 3, w)
+    ctx.fillRect(27, 0, 2, w)
+    ctx.strokeStyle = '#edc481'
+    ctx.lineWidth = 2
+    for (let y = 0; y < w; y += 64) {
+      ctx.beginPath()
+      ctx.moveTo(14, y)
+      ctx.lineTo(14, y + 11)
+      ctx.lineTo(22, y + 19)
+      ctx.lineTo(22, y + 40)
+      ctx.lineTo(14, y + 40)
+      ctx.lineTo(14, y + 26)
+      ctx.stroke()
+      ctx.fillStyle = '#ffdc83'
+      shape(17, y + 52, 4.3, 4)
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+  const pixels = ctx.getImageData(0, 0, w, w),
+    rgba = pixels.data
+  const h = new Float32Array(w * w),
+    packed = new Uint8Array(rgba.length)
+  const luminance = (i: number) => (rgba[i] + rgba[i + 1] * 2 + rgba[i + 2]) / 1020
+  const reference = new T.Color(r.stone).convertLinearToSRGB()
+  const mid = (reference.r + reference.g * 2 + reference.b) / 4
+  for (let i = 0; i < h.length; i++) {
+    const x = i % w,
+      j = i * 4,
+      y = Math.floor(i / w)
+    const edge = Math.min(x, w - 1 - x)
+    const metal =
+      (edge < 32 || Math.abs(x - 171) < 3 || Math.abs(x - 341) < 3) &&
+      rgba[j] > 155 &&
+      rgba[j] > rgba[j + 2] * 1.2
+    const noise = grain[i]
+    const grainY = grain[(y * w + Math.floor(x / 9)) % grain.length]
+    const value = r.paving === 'wood' ? grainY * 0.8 + noise * 0.28 : noise
+    const groove = Math.min(0, (luminance(j) - mid) * 2.5 + 0.12)
+    const wear = Math.max(0, 1 - Math.abs(value + 0.24) * 30)
+    h[i] = value * 0.41 + groove * 0.73 - wear * 0.045 + (metal ? 0.16 : 0)
+    const darken = 1 - 0.38 * Math.exp(-edge / 38)
+    const variation = 1 + value * 0.27 + grain[((x * w + y) * 3) % grain.length] * 0.11
+    const d = variation * darken
+    rgba[j] = rgba[j] * d + wear * 14
+    rgba[j + 1] = rgba[j + 1] * d + wear * 13
+    rgba[j + 2] = rgba[j + 2] * d + wear * 12
+    packed[j] = Math.max(0, Math.min(255, 248 + groove * 92))
+    packed[j + 1] = Math.min(255, (metal ? 87 : r.paving === 'marble' ? 117 : 177) + value * 39)
+    packed[j + 2] = metal ? 157 : r.paving === 'circuit' ? 81 : 4
+    packed[j + 3] = 255
+  }
+  ctx.putImageData(pixels, 0, 0)
   const map = paint(ctx)
   map.wrapT = T.RepeatWrapping
   map.anisotropy = 4
-  return map
+  return { map, ...materialMaps(h, packed, 3.18) }
 }
 
 export class Deck extends T.Group {
-  private solid = new T.MeshLambertMaterial()
+  private solid = new T.MeshStandardMaterial({ metalness: 1, roughness: 1 })
+  private realm = -1
   private patches: T.Mesh<T.PlaneGeometry>[] = []
   private mask = ''
   setRealm(r: Realm) {
+    if (r.index === this.realm) return
+    this.realm = r.index
     this.solid.map?.dispose()
-    this.solid.map = tiles(r)
+    this.solid.normalMap?.dispose()
+    // AO, roughness and metalness share one GPU texture.
+    this.solid.roughnessMap?.dispose()
+    Object.assign(this.solid, tiles(r))
     this.solid.needsUpdate = true
-    this.mask = ''
   }
   breaks(gaps: number[]) {
     const key = 'deck' + gaps.join(',')
@@ -200,25 +272,78 @@ export function drawSky(r: Realm) {
     ctx.ellipse(sunX, sunY, 64 + i * 19, night ? 24 + i * 7 : 64 + i * 19, -0.3, 0, 2 * Math.PI)
     ctx.stroke()
   }
-  for (let i = 0; i < 36 && !night; i++) {
-    ctx.fillStyle = '#fff5cc28'
+  // Cloud banks with lit upper edges, then narrow shafts of light behind
+  // three receding ridgelines. These layers are painted only on a realm change.
+  ctx.save()
+  for (let i = 0; i < (night ? 18 : 47); i++) {
+    const x = rnd() * 1510 - 55,
+      y = rnd() * 241 + 57,
+      radius = 24 + rnd() * 83
+    const clouds = ctx.createLinearGradient(0, y - radius * 0.26, 0, y + radius * 0.27)
+    clouds.addColorStop(0, night ? r.accent + '25' : '#fffde681')
+    clouds.addColorStop(0.43, night ? zenith + '18' : '#fff4c745')
+    clouds.addColorStop(1, zenith + '00')
+    ctx.fillStyle = clouds
     ctx.beginPath()
-    ctx.ellipse(1400 * rnd(), 100 + rnd() * 220, 60 + rnd() * 125, 4 + rnd() * 18, 0, 0, 2 * Math.PI)
-    ctx.fill()
-  }
-  for (let j = 0; j < 3; j++) {
-    ctx.fillStyle = mix(zenith, r.fog.color, 0.43 + j * 0.2)
-    ctx.beginPath()
-    ctx.moveTo(0, 600)
-    for (let x = 0; x < 1500; x += 28) {
-      const y = 285 + j * 88 - 92 * rnd() - Math.sin(x * 0.016 + j * 4) * 67
-      ctx.lineTo(x, y)
-      if (r.chapter === 6) ctx.lineTo(x + 28, y)
+    for (let j = -4; j <= 4; j++) {
+      const cx = x + j * radius * 0.35,
+        ry = radius * (0.08 + rnd() * 0.21) * (1 - Math.abs(j) * 0.105)
+      ctx.moveTo(cx + radius * 0.51, y)
+      ctx.ellipse(cx, y + Math.abs(j) * ry * 0.23, radius * 0.51, ry, -0.04, 0, Math.PI * 2)
     }
-    ctx.lineTo(1500, 610)
-    ctx.closePath()
     ctx.fill()
   }
+  for (let i = 0; i < 17; i++) {
+    const target = sunX + (rnd() - 0.5) * 1580
+    const rays = ctx.createLinearGradient(sunX, sunY, target, 480)
+    rays.addColorStop(0, light + '32')
+    rays.addColorStop(1, light + '00')
+    ctx.fillStyle = rays
+    ctx.beginPath()
+    ctx.moveTo(sunX, sunY)
+    ctx.lineTo(target, 530)
+    ctx.lineTo(target + 25 + 112 * rnd(), 530)
+    ctx.fill()
+  }
+  for (let j = 0; j < 4; j++) {
+    const base = 258 + j * 91
+    const mountain = mix(zenith, r.fog.color, 0.65 - j * 0.143)
+    const ridge = ctx.createLinearGradient(0, base - 88, 0, base + 220)
+    ridge.addColorStop(0, mountain)
+    ridge.addColorStop(0.63, mix(mountain, r.fog.color, 0.83))
+    ridge.addColorStop(1, r.fog.color)
+    ctx.fillStyle = ridge
+    ctx.beginPath()
+    ctx.moveTo(-5, 850)
+    let detail = 0
+    for (let x = -5; x <= 1410; x += 5) {
+      detail = 0.86 * detail + 18 * (rnd() - 0.48)
+      const y =
+        base -
+        51 * Math.sin(x * 0.014 + j * 4) -
+        33 * Math.sin(0.027 * x + 2 * j) +
+        detail +
+        52 * Math.exp(-(((x - 700) / 175) ** 2))
+      ctx.lineTo(x, y)
+      if (r.chapter === 6 || (j === 1 && rnd() < 0.09)) {
+        const height = (16 + rnd() * 63) * (r.chapter === 6 ? 1.57 : 1)
+        ctx.lineTo(x, y - height)
+        ctx.lineTo(x + 6, y - height)
+        ctx.lineTo(x + 6, y)
+      }
+    }
+    ctx.lineTo(1410, 850)
+    ctx.fill()
+  }
+  ctx.restore()
+  // The soft haze near the horizon blends into the 3D distance fog.
+  const haze = ctx.createLinearGradient(0, 100, 0, 850)
+  haze.addColorStop(0, r.fog.color + '00')
+  haze.addColorStop(0.34, r.fog.color + '56')
+  haze.addColorStop(0.8, zenith + '51')
+  haze.addColorStop(1, zenith + 'ae')
+  ctx.fillStyle = haze
+  ctx.fillRect(0, 100, 1400, 750)
   return ctx.canvas
 }
 

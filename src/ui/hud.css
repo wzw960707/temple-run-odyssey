@@ -357,3 +357,113 @@
     top: 19%;
   }
 }
+.stage .world canvas:first-child {
+  object-fit: cover;
+}
+#feedback {
+  bottom: 9%;
+  font-size: clamp(15px, 1.5vw, 21px);
+  text-shadow:
+    0 1px 5px #000,
+    0 2px 9px #041124;
+}
+.alarm #feedback {
+  display: none;
+}
+#pursuit {
+  bottom: max(3%, env(safe-area-inset-bottom));
+  font-size: clamp(13px, 1.25vw, 18px);
+}
+#hint > div {
+  border-radius: 1.5em;
+  backdrop-filter: blur(5px);
+}
+#hint .direction {
+  border-radius: 10px;
+}
+#hint svg {
+  color: #fff4bd;
+}
+@media (max-width: 680px) {
+  .hud .meters {
+    max-width: 31%;
+    overflow-wrap: anywhere;
+  }
+  .meters > div {
+    flex-wrap: wrap;
+    row-gap: 1px;
+  }
+  #effects {
+    top: 11%;
+    max-width: 47%;
+  }
+  #effects > div {
+    padding: 3px 5px;
+    gap: 4px;
+  }
+  #effects svg {
+    width: 16px;
+    height: 16px;
+  }
+  #realm-intro {
+    top: 20%;
+  }
+  #hint {
+    top: 20%;
+  }
+  #skill {
+    bottom: max(7%, calc(env(safe-area-inset-bottom) + 24px));
+  }
+  .where small {
+    display: block;
+    line-height: 1.35;
+  }
+}
+@media (max-height: 520px) {
+  .hud .where,
+  .hud .meters,
+  .hud .run-tools {
+    top: max(6px, env(safe-area-inset-top));
+  }
+  .hud .where small {
+    font-size: 11px;
+    line-height: 1.2;
+    display: block;
+  }
+  .hud #hint {
+    top: max(58px, 16%);
+  }
+  .hud #hint .direction {
+    font-size: 16px;
+    padding: 3px 12px;
+  }
+  .hud #hint svg {
+    height: 22px;
+  }
+  .hud #effects {
+    top: 25%;
+    left: 2%;
+  }
+  .hud #effects > div {
+    font-size: 11px;
+    padding: 3px 6px;
+  }
+  .hud #realm-intro {
+    top: 18%;
+  }
+  .hud #realm-intro span {
+    display: none;
+  }
+  .hud #skill {
+    bottom: max(30px, env(safe-area-inset-bottom));
+  }
+  .hud #pursuit {
+    font-size: 12px;
+    bottom: 2%;
+    padding: 4px 10px;
+  }
+  .hud #feedback {
+    bottom: 3%;
+    font-size: 15px;
+  }
+}

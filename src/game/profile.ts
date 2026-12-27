@@ -3,6 +3,21 @@ import { REALMS } from '../data/realms'
 import { CHAPTERS } from '../data/chapters'
 
 export const SAVE_KEY = 'astral-temple.save.v1'
+const BACKUP_KEY = SAVE_KEY + '.backup'
+function parseSave(value: string | null) {
+  if (!value) return null
+  try {
+    const raw = JSON.parse(value)
+    return raw &&
+      typeof raw === 'object' &&
+      !Array.isArray(raw) &&
+      ('coins' in raw || 'stats' in raw || 'owned' in raw)
+      ? raw
+      : null
+  } catch {
+    return null
+  }
+}
 const stats = () => ({ coins: 0, runs: 0, distance: 0, items: 0, combo: 0, turns: 0, chapters: 0 })
 export type Stats = ReturnType<typeof stats>
 export const dayKey = (date = new Date()) =>
@@ -40,7 +55,7 @@ export function refreshDay(p: Profile) {
 export function readProfile(): Profile {
   const p = newProfile()
   try {
-    const raw = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null')
+    const raw = parseSave(localStorage.getItem(SAVE_KEY)) ?? parseSave(localStorage.getItem(BACKUP_KEY))
     if (!raw) return p
     const valid = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x >= 0
     const indices = (x: unknown, n: number, zero = true) => [
@@ -72,7 +87,15 @@ export function readProfile(): Profile {
 }
 export function save(p: Profile) {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(p))
+    const payload = JSON.stringify(p)
+    localStorage.setItem(SAVE_KEY, payload)
+    // A full quota may still allow replacing the primary key. Never remove that
+    // copy or report a failed save just because the redundant write failed.
+    try {
+      localStorage.setItem(BACKUP_KEY, payload)
+    } catch {
+      // Preserve the last readable backup.
+    }
     return true
   } catch {
     return false

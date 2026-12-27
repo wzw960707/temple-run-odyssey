@@ -2,7 +2,7 @@ import type { Decor, Realm } from '../data/realms'
 import { mix } from '../data/realms'
 import { randomStream } from '../random'
 import { TRACK_LENGTH } from '../data/chapters'
-import { GOLD, INK, PI, Solids } from './solids'
+import { GOLD, INK, PALE, PI, Solids } from './solids'
 
 function landmark(b: Solids, kind: Decor, r: Realm, side: number) {
   const { accent: a, stone: c, foliage: f } = r
@@ -28,7 +28,12 @@ function landmark(b: Solids, kind: Decor, r: Realm, side: number) {
   switch (kind) {
     case 'pillar':
       pedestal()
-      b.tube(c, 0, 3.26, 0, 1.49, 5.44)
+      b.addShape('column', c, 0, 3.26, 0, 2.12, 5.55, 2.12)
+      for (let j = 0; j < 8; j++) {
+        const angle = (j * PI) / 4
+        b.tube(light, Math.sin(angle) * 0.701, 3.37, Math.cos(angle) * 0.701, 0.111, 4.32)
+      }
+      b.tube(GOLD, 0, 5.34, 0, 1.65, 0.16)
       for (let i = 0; i < 3; i++) beam(0, 5.61 + i * 0.25, 1.56 + i * 0.25, 0.25, i === 1 ? GOLD : light)
       b.tube(shade, 0, 1.15, 0, 1.65, 0.45)
       b.tube(GOLD, 0, 1.4, 0, 1.68, 0.1)
@@ -62,7 +67,7 @@ function landmark(b: Solids, kind: Decor, r: Realm, side: number) {
           dz = Math.sin(angle),
           s = palm ? 1.6 : 0.98
         b.addShape(
-          'gem',
+          'frond',
           i % 3 ? f : mix(f, '#dfec75', 0.52),
           dx * s,
           h + 0.47 + (i % 3) * 0.26,
@@ -73,7 +78,6 @@ function landmark(b: Solids, kind: Decor, r: Realm, side: number) {
           i * 0.087,
           PI / 2 - angle,
         )
-        if (palm) point(dx * s * 1.4, h, dz * 0.22 + 0.7, 1.76, f, dz * s * 1.45, dx)
       }
       break
     }
@@ -103,11 +107,12 @@ function landmark(b: Solids, kind: Decor, r: Realm, side: number) {
     case 'statue':
       pedestal()
       beam(0, 2.1, 1.85, 3, shade)
-      b.box(c, 0, 4.07, 0, 2.6, 2.3, 1.94)
+      b.addShape('mask', c, 0, 4.07, 0, 2.6, 2.3, 1.94)
+      b.addShape('gem', GOLD, 0, 4.64, 1.01, 0.66, 1.35, 0.58)
       for (const v of [-1, 1]) {
         b.box(shade, v * 1.25, 3.15, 0, 0.82, 3, 1.25)
         b.glow(a, v * 0.52, 4.26, 1.01, 0.58, 0.16, 0.15, v * 0.16)
-        beam(v * 1.27, 5.4, 0.46, 1.8, light)
+        b.addShape('tusk', light, v * 1.15, 5.4, 0, 0.61, 1.8, 0.74, 0, v < 0 ? PI : 0, -v * 0.24)
       }
       b.box(GOLD, 0, 5.13, 0, 3, 0.25, 2.2)
       b.box(light, 0, 3.69, 1, 0.35, 0.77, 0.46)
@@ -304,6 +309,45 @@ export function sceneryBatch(b: Solids, r: Realm) {
         for (let j = 0; j < 3; j++)
           b.stone(r.foliage, side * (4.72 + rnd() * 1.9), -0.21, z + rnd() * 5, 1.88, 0.85 + rnd(), 2)
       }
+    }
+  }
+  // A processional arcade with a winged sun disk. The central opening has
+  // clearance even for jump boots and the raised flight camera.
+  if ([0, 1, 2, 3, 4, 7].includes(r.chapter)) {
+    const bronze = '#c8904a',
+      shade = mix(r.stone, INK, 0.48)
+    for (const z of [-21 - (r.index % 6), -77, -124]) {
+      for (const v of [-1, 1]) {
+        const x = v * 4.76
+        b.addShape('column', r.stone, x, 3.26, z, 2.04, 7.26, 2.03)
+        for (const y of [0.52, 5.93, 6.72]) b.tube(bronze, x, y, z, 1.86, 0.21)
+        b.addShape('gem', bronze, x, 3.24, z + 0.63, 0.69, 4.49, 0.28)
+        b.addShape('gem', r.accent, x, 3.24, z + 0.76, 0.42, 3.47, 0.14, 0, 0, 0, true)
+        b.addShape('tusk', bronze, v * 5.2, 7.55, z, 0.82, 2.25, 0.9, 0, v < 0 ? PI : 0, -v * 0.48)
+        b.box(r.stone, v * 3.97, 6.39, z, 2.55, 0.62, 1.15, 0, 0, -v * 0.55)
+        for (let j = 0; j < 4; j++)
+          b.addShape(
+            'gem',
+            j === 1 ? bronze : r.stone,
+            v * (1.57 + j * 0.47),
+            7.14 + j * 0.22,
+            z + 0.72,
+            3.06,
+            0.34,
+            0.46,
+            0,
+            0,
+            v * 0.16,
+          )
+      }
+      b.box(shade, 0, 7.11, z, 10.67, 0.79, 1.36)
+      b.box(bronze, 0, 6.78, z, 10.73, 0.118, 1.43)
+      b.tube(bronze, 0, 7.29, z + 0.77, 1.93, 0.35, PI / 2)
+      b.tube(shade, 0, 7.29, z + 0.99, 1.54, 0.22, PI / 2)
+      b.hoop(r.accent, 0, 7.29, z + 1.12, 1.32)
+      b.addShape('gem', PALE, 0, 7.29, z + 1.17, 0.61, 1.39, 0.28, 0, 0, 0, true)
+      b.halo(r.accent, 0, 7.29, z + 1.27, 3.41)
+      b.shadow(0, z - 1.35, 12, 3.67)
     }
   }
   b.finish()

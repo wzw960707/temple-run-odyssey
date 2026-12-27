@@ -21,10 +21,12 @@ export function structure(b: Solids, r: Realm, track: Stretch, gaps: number[]) {
   for (let i = 1; i < end / 6 - 1; i++)
     for (const v of [-1, 1]) {
       if (gaps.some((s) => Math.abs(s - i * 6) < 3.2)) continue
-      b.box(r.stone, v * 3.48, 0.13, -6 * i, 0.52, 0.65, 0.68)
-      b.box(GOLD, v * 3.48, 0.54, -6 * i, 0.57, 0.17, 0.74)
+      b.addShape('taper', r.stone, v * 3.48, 0.14, -6 * i, 0.67, 0.72, 0.76)
+      b.tube(GOLD, v * 3.48, 0.54, -6 * i, 0.57, 0.13)
       if (i % 3 === 1) {
-        b.tube(INK, v * 3.48, 0.89, -6 * i, 0.39, 0.78)
+        b.addShape('column', INK, v * 3.48, 0.89, -6 * i, 0.41, 0.78, 0.41)
+        b.halo(r.accent, v * 3.48, 1.49, -6 * i + 0.25, 2.2)
+        b.tube(GOLD, v * 3.48, 1.24, -6 * i, 0.49, 0.1)
         b.addShape('gem', r.accent, v * 3.48, 1.49, -6 * i, 0.56, 0.98, 0.56, 0, 0, 0, true)
       }
     }
@@ -49,7 +51,7 @@ export function structure(b: Solids, r: Realm, track: Stretch, gaps: number[]) {
       b.box(r.stone, d * 32, -0.46, -end, 58, 0.81, 6.75)
       for (const v of [-1, 1]) b.glow(r.accent, d * 32, 0.06, -end + v * 3.36, 58, 0.14, 0.12)
       for (let i = 1; i <= 7; i++) {
-        b.box(INK, d * i * 6, 1.75, -end - 3.3, 0.94, 4, 0.96)
+        b.addShape('column', INK, d * i * 6, 1.75, -end - 3.3, 1.14, 4, 1.16)
         b.box(GOLD, d * i * 6, 3.71, -end - 3.3, 1.17, 0.29, 1.18)
       }
     }
@@ -70,7 +72,12 @@ function chevron(b: Solids, x: number, z: number, c: string) {
     b.addShape('box', c, x + v * 0.31, 0.113, z, 0.84, 0.05, 0.21, 0, -v * 0.65, 0, true)
 }
 function barricade(b: Solids, kind: string, x: number, y: number, z: number, width: number) {
-  b.box('#611d26', x, y, z, width, 0.59, 0.67)
+  b.shadow(x, z + 0.14, width * 1.3, 1.82)
+  b.addShape('bevel', '#681f2c', x, y, z, width, 0.67, 0.69)
+  for (let i = -3; i <= 3; i++) {
+    b.addShape('gem', '#c8904a', x + i * 0.87, y, z + 0.353, 0.87, 0.81, 0.13)
+    b.addShape('gem', '#501c26', x + i * 0.87, y, z + 0.404, 0.73, 0.716, 0.09)
+  }
   for (const v of [-1, 1]) {
     b.box('#d78531', x, y + v * 0.31, z, width + 0.04, 0.12, 0.79)
     b.glow('#ff613f', x, y + v * 0.39, z + 0.23, width, 0.07, 0.18)
@@ -81,7 +88,7 @@ function barricade(b: Solids, kind: string, x: number, y: number, z: number, wid
         '#ffed9a',
         x + i * 0.87 + v * 0.132,
         y,
-        z + 0.35,
+        z + 0.46,
         0.136,
         0.48,
         0.08,
@@ -102,36 +109,48 @@ function object(b: Solids, e: Entity, run: Run, px: number) {
       const cx = f ? f.x + (px - f.x) * arc : x,
         cz = f ? -run.progress - f.z * (1 - arc) : z
       const cy = f ? f.y + (run.y + 1 - f.y) * arc + Math.sin(f.t * PI) * 1.55 : (e.y ?? 0.92)
+      // At this distance the projected coin is a few pixels wide. Keep its
+      // bright silhouette without submitting the near-field bevel and relief.
+      if (!f && e.s - run.progress > 23) {
+        b.addShape('disc', '#ffb739', cx, cy, cz, 0.61, 0.09, 0.61, PI / 2, 0, 0, true)
+        b.addShape('gem', PALE, cx, cy, cz + 0.064, 0.24, 0.4, 0.04, 0, 0, 0, true)
+        return
+      }
       const spin = t * 3.4 + e.s * 0.19
       b.origin(cx, cy + Math.sin(t * 4 + e.s) * 0.068, cz, 0, spin)
-      b.addShape('disc', '#ffa024', 0, 0, 0, 0.614, 0.135, 0.614, PI / 2, 0, 0, true)
+      b.addShape('coin', GOLD, 0, 0, 0, 0.62, 0.134, 0.62, PI / 2)
       for (const v of [-1, 1]) {
-        b.hoop('#fff59e', 0, 0, v * 0.072, 0.56)
-        b.glow('#ffff86', 0, 0, v * 0.074, 0.231, 0.231, 0.04, PI / 4)
+        b.addShape('rim', '#fff59e', 0, 0, v * 0.072, 0.56, 0.56, 1, 0, v < 0 ? PI : 0, 0, true)
+        b.addShape('gem', '#fff4a0', 0, 0, v * 0.078, 0.162, 0.41, 0.065, 0, 0, 0, true)
+        b.addShape('gem', '#ffdc68', 0, 0, v * 0.078, 0.39, 0.151, 0.064, 0, 0, 0, true)
       }
       b.reset()
+      if (e.s - run.progress < 21) b.halo('#ffaf32', cx, cy, cz + 0.12, 1.03)
       return
     }
     case 'item': {
       const color = items[e.power!].color
-      b.hoop(color, x, 1.39, z, 1.94, 0, 0.56 * Math.sin(t * 3))
-      b.hoop(PALE, x, 1.39, z, 1.64, 0, -0.63 * Math.cos(t * 3))
-      for (let i = 0; i < 4; i++)
-        b.glow(
-          color,
-          x + Math.sin(t * 3 + i * 1.57),
-          1.39 + Math.cos(t * 3 + i * 1.57),
-          z,
-          0.14,
-          0.14,
-          0.18,
-          PI / 4,
-        )
+      const y = 1.39 + Math.sin(t * 2.6) * 0.1
+      b.shadow(x, z, 1.63, 1.27)
+      b.halo(color, x, y, z - 0.36, 3.55)
+      b.addShape('band', GOLD, x, y, z, 1.81, 1.81, 0.84, 0, 0, 0)
+      b.hoop(color, x, y, z, 1.99, 0, 0.52 * Math.sin(t * 3))
+      for (let i = 0; i < 6; i++) {
+        const a = t * 1.44 + (i * PI) / 3
+        b.addShape('gem', PALE, x + Math.sin(a), y + Math.cos(a), z, 0.155, 0.34, 0.14, 0, 0, -a, true)
+      }
       break
     }
     case 'pillar':
-      b.box('#472535', x, 1.57, z, 1.79, 3.26, 1.82)
-      for (const y of [0.19, 2.96]) b.box('#cf6631', x, y, z, 2, 0.5, 2)
+      b.shadow(x, z, 3.17, 3.36)
+      b.addShape('column', '#472535', x, 1.57, z, 2.16, 3.26, 2.16)
+      for (const y of [0.23, 2.96]) b.tube('#cf6631', x, y, z, 2, 0.23)
+      for (const v of [-1, 1]) {
+        b.addShape('gem', '#c8904a', x + v * 0.59, 1.58, z + 0.42, 0.46, 2.59, 0.45)
+        b.addShape('tusk', '#c8904a', x + 0.66 * v, 3.41, z, 0.36, 0.94, 0.45, 0, v < 0 ? PI : 0, -v * 0.42)
+      }
+      b.addShape('mask', '#642c2a', x, 1.55, z + 0.5, 1.62, 1.91, 0.93)
+      b.halo('#ff5522', x, 1.55, z + 0.99, 2.22)
       b.glow('#ff9235', x, 1.52, z + 0.96, 0.92, 0.92, 0.11, 0.78)
       b.glow('#ff372d', x, 1.52, z + 1.06, 0.62, 0.62, 0.11, 0.78)
       for (const v of [-1, 1]) b.glow(PALE, x, 1.52, z + 1.15, 0.1, 0.56, 0.07, v * 0.78)
@@ -140,20 +159,26 @@ function object(b: Solids, e: Entity, run: Run, px: number) {
       barricade(b, e.kind, x, 0.49, z, 6.78)
       break
     case 'gap':
+      for (let i = -1; i <= 1; i++) chevron(b, i * 2.25, z + 4.14, '#ffdd62')
       for (const v of [-1, 1]) {
         b.glow('#fc5931', x, 0, z + v * 2.51, 6.78, 0.22, 0.22)
         b.glow('#ffb73a', x, -0.3, z + v * 2.5, 6.78, 0.16, 0.27)
-        for (let i = -1; i <= 1; i++) chevron(b, i * 2.25, z + 4.14, '#ffdd62')
       }
       break
     case 'fire':
     case 'gate':
-      for (const v of [-1, 1]) b.box(c, v * 3.31, 1.64, z, 0.48, 3.36, 0.91)
+      for (const v of [-1, 1]) {
+        b.addShape('column', c, v * 3.33, 1.64, z, 0.83, 3.36, 1.09)
+        b.tube(GOLD, v * 3.33, 3.2, z, 0.87, 0.152)
+        b.addShape('gem', '#ff8d42', v * 3.33, 3.56, z, 0.55, 0.87, 0.55, 0, 0, 0, true)
+        b.halo('#ff7026', v * 3.33, 3.56, z + 0.21, 1.71)
+      }
       barricade(b, e.kind, x, 1.86, z, 6.52)
       if (e.kind === 'fire') {
+        for (let i = -2; i <= 2; i++) b.halo('#ff671a', x + i * 1.24, 2.72, z + 0.27, 2.69)
         for (let i = 0; i < 17; i++)
           b.addShape(
-            'cone',
+            'tusk',
             i % 2 ? '#ff5318' : '#ffcc39',
             i * 0.38 - 3,
             2.59,
@@ -168,10 +193,11 @@ function object(b: Solids, e: Entity, run: Run, px: number) {
           )
       } else {
         b.tube(c, 0, 2.73, z, 1.16, 7, 0, PI / 2)
-        for (const v of [-1, 1]) b.box(GOLD, 2.6 * v, 2.72, z, 0.46, 1.27, 1.29)
+        for (const v of [-1, 1]) b.tube(GOLD, 2.6 * v, 2.72, z, 1.26, 0.46, 0, PI / 2)
       }
       break
     case 'rock':
+      b.shadow(x, z, 2.94, 2.5)
       b.addShape('rock', '#692d28', x, 1.07, z, 2.25, 2.25, 2.25, t * 4.5, 0.6)
       b.hoop('#ff6135', x, 1.11, z, 2.24, 0, 1.45)
       b.addShape('band', '#ffad44', x, 1.08, z, 2.22, 2.22, 2.22, t * 4.5, 0, 0, true)
@@ -187,8 +213,9 @@ function object(b: Solids, e: Entity, run: Run, px: number) {
       break
     }
     case 'platform':
-      b.box(INK, x, 0.49, z, 2.04, 0.99, 2.14)
-      b.box('#26b8ac', x, 0.98, z, 2.16, 0.18, 2.36)
+      b.shadow(x, z, 3.4, 3.16)
+      b.addShape('bevel', INK, x, 0.49, z, 2.04, 0.99, 2.14)
+      b.addShape('bevel', '#26b8ac', x, 0.98, z, 2.16, 0.18, 2.36)
       b.glow('#ff6d32', x, 0.41, z + 1.09, 2, 0.36, 0.086)
       chevron(b, x, z + 2.55, PALE)
       break
@@ -201,9 +228,9 @@ function object(b: Solids, e: Entity, run: Run, px: number) {
     }
   }
 }
-export function nearObjects(b: Solids, run: Run, x: number) {
+export function nearObjects(b: Solids, run: Run, x: number, far: number) {
   for (const e of run.track.entities) {
-    if (!e.spent && e.s - run.progress < 85) object(b, e, run, x)
+    if (!e.spent && e.s - run.progress < Math.min(64, far)) object(b, e, run, x)
     // Keep physical obstacles on screen as the player passes them.
     else if (
       e.spent &&

@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "check:review": "node tests/review.mjs",
     "check:browser": "node tests/browser.mjs",
     "check:dev": "node tests/browser.mjs --dev",
     "verify": "npm test && npm run build && node tests/browser.mjs --all-realms"

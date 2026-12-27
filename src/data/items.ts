@@ -113,6 +113,8 @@ export const items: Record<Power, Relic> = {
     unit: '秒',
   },
 }
+// A larger radius alone stops adding value once it reaches the last hazard.
+export const shockCharge = (level: number) => (level - 1) * 12
 export const maxLevel = 5
 export const price = (level: number) => [75, 150, 280, 450][level - 1] ?? 0
 export const strength = (p: Power, level: number) => +(items[p].base + items[p].step * (level - 1)).toFixed(1)

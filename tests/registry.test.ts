@@ -79,3 +79,15 @@ describe('procedural track generator', () => {
     expect(kinds).toEqual(new Set([...hazards, 'boost', 'spring', 'coin', 'item']))
   })
 })
+
+it('varies the tempo away from the tutorial without crowding two required actions', () => {
+  const layouts = new Set()
+  for (let i = 0; i < 1100; i++) {
+    const { entities } = makeTrack(i % 110, 277 + i, i % 11, false)
+    const rows = [...new Set(entities.filter(isHazard).map((e) => e.s))]
+    layouts.add(rows.join())
+    expect(rows.at(-1)!).toBeLessThan(TRACK_LENGTH - TURN_ZONE)
+    for (let j = 1; j < rows.length; j++) expect(rows[j] - rows[j - 1]).toBeGreaterThanOrEqual(22)
+  }
+  expect(layouts.size).toBeGreaterThanOrEqual(6)
+})
