@@ -311,6 +311,48 @@ export function sceneryBatch(b: Solids, r: Realm) {
       }
     }
   }
+  // Large silhouette layers close the horizon and give the route a destination.
+  // They stay behind the playable deck, so the center remains readable while
+  // the sides gain the monumental scale of a temple complex.
+  const silhouette = mix(r.stone, INK, 0.72)
+  const distant = mix(r.stone, r.fog.color, 0.56)
+  for (const [z, scale, color] of [
+    [-36, 1.2, distant],
+    [-82, 1.55, silhouette],
+    [-126, 1.9, silhouette],
+  ] as const) {
+    for (const side of [-1, 1]) {
+      const x = side * (12.6 + rnd() * 3.8)
+      b.origin(x, -1.5, z, 0, side * -0.2, 0, scale)
+      b.addShape('column', color, 0, 3.35, 0, 2.45, 7.6, 2.2)
+      b.box(color, 0, 7.75, 0, 5.4, 0.56, 1.75)
+      b.addShape('taper', color, 0, 9.7, 0, 1.4, 3.5, 1.4)
+      b.glow(r.accent, 0, 6.9, 0.88, 0.18, 1.8, 0.14)
+      b.reset()
+    }
+  }
+  // Mid-distance floating monoliths break up the empty sky and echo each
+  // realm's accent without competing with hazards on the road.
+  for (let i = 0; i < 4; i++) {
+    const side = i % 2 ? 1 : -1
+    const z = -28 - i * 21 - rnd() * 9
+    const x = side * (10.4 + rnd() * 4.8)
+    b.origin(x, 4.6 + rnd() * 2.6, z, rnd() * 0.2, rnd() * 0.4, rnd() * 0.2, 0.74 + rnd() * 0.4)
+    b.addShape('rock', silhouette, 0, 0, 0, 3.1, 2.5, 2.8, 0.2, 0.4, rnd() * 1.8)
+    b.addShape('gem', r.accent, 0, -0.35, 0.46, 0.5, 0.9, 0.5, 0, 0, 0, true)
+    b.reset()
+  }
+  // Close lanterns add a moving-looking rhythm to the outer edges. Their
+  // halo remains restrained so the road and warning cues retain priority.
+  for (let i = 0; i < 4; i++) {
+    const z = -14 - i * 17
+    for (const side of [-1, 1]) {
+      const x = side * (4.95 + (i % 2) * 0.3)
+      b.tube(mix(r.stone, INK, 0.5), x, 1.35, z, 0.13, 2.7)
+      b.hoop(GOLD, x, 2.7, z, 0.31)
+      b.glow(r.accent, x, 2.7, z + 0.2, 0.18, 0.18, 0.18, 0.78)
+    }
+  }
   // A processional arcade with a winged sun disk. The central opening has
   // clearance even for jump boots and the raised flight camera.
   if ([0, 1, 2, 3, 4, 7].includes(r.chapter)) {

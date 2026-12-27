@@ -14,16 +14,20 @@ function canvas(width: number, height: number) {
 const paint = (ctx: CanvasRenderingContext2D) => {
   const tex = new T.CanvasTexture(ctx.canvas)
   tex.colorSpace = T.SRGBColorSpace
+  tex.generateMipmaps = true
+  tex.magFilter = T.LinearFilter
+  tex.minFilter = T.LinearMipmapLinearFilter
+  tex.anisotropy = 4
   return tex
 }
 
 // Fractal pits, a second grain at a different frequency and shallow oxidation
 // come from the same height field for every realm. Only the joints change.
-const grain = relief(512, 147)
+const grain = relief(640, 147)
 function tiles(r: Realm) {
-  const ctx = canvas(512, 512),
+  const ctx = canvas(640, 640),
     rand = randomStream(4823 + r.index)
-  const w = 512
+  const w = 640
   const stroke = mix(r.stone, '#04182a', 0.54),
     light = mix(r.stone, '#fff6bf', 0.4)
   ctx.fillStyle = stroke
@@ -59,15 +63,15 @@ function tiles(r: Realm) {
       }
   } else {
     const [n, m] = {
-      brick: [5, 6],
-      slate: [3, 4],
-      rune: [4, 4],
-      wood: [1, 16],
-      grid: [8, 8],
-      marble: [3, 3],
-      circuit: [3, 6],
-      mosaic: [12, 12],
-      cracked: [4, 5],
+      brick: [6, 7],
+      slate: [4, 5],
+      rune: [5, 5],
+      wood: [1, 18],
+      grid: [9, 9],
+      marble: [4, 4],
+      circuit: [4, 7],
+      mosaic: [14, 14],
+      cracked: [5, 6],
     }[r.paving]
     for (let i = 0; i < m; i++)
       for (let j = -1; j < n; j++)
@@ -87,13 +91,13 @@ function tiles(r: Realm) {
   if (r.paving === 'circuit' || r.paving === 'grid') {
     ctx.strokeStyle = r.accent
     ctx.lineWidth = 3
-    for (let x = 42; x < 500; x += 86) {
+    for (let x = 62; x < w; x += 129) {
       ctx.beginPath()
       ctx.moveTo(x, 0)
-      ctx.lineTo(x, 207)
-      ctx.lineTo(x + 22, 242)
-      ctx.lineTo(x + 22, 300)
-      ctx.lineTo(x, 355)
+      ctx.lineTo(x, 311)
+      ctx.lineTo(x + 33, 363)
+      ctx.lineTo(x + 33, 450)
+      ctx.lineTo(x, 533)
       ctx.lineTo(x, w)
       ctx.stroke()
     }
@@ -112,18 +116,18 @@ function tiles(r: Realm) {
     }
     ctx.stroke()
   }
-  for (let i = 0; i < 4200; i++) {
+  for (let i = 0; i < 5200; i++) {
     ctx.fillStyle = rand() < 0.5 ? '#17162625' : '#ffefcd32'
     ctx.fillRect(rand() * w, rand() * w, rand() * (r.paving === 'wood' ? 65 : 4), rand() * 2)
   }
   // The two inlaid brass strips separate the playable lanes.
-  for (const x of [171, 341]) {
+  for (const x of [256, 512]) {
     ctx.fillStyle = stroke + 'a0'
     ctx.fillRect(x - 4, 0, 8, w)
     ctx.fillStyle = '#fddb97a6'
     ctx.fillRect(x - 1.5, 0, 3, w)
     ctx.fillStyle = r.accent
-    shape(x, 256, 11, 4)
+    shape(x, w / 2, 16, 4)
     ctx.fill()
   }
   // A border of inlaid stepped keys, bolts and dark mortar frames the road.
@@ -140,7 +144,7 @@ function tiles(r: Realm) {
     ctx.fillRect(27, 0, 2, w)
     ctx.strokeStyle = '#edc481'
     ctx.lineWidth = 2
-    for (let y = 0; y < w; y += 64) {
+    for (let y = 0; y < w; y += 96) {
       ctx.beginPath()
       ctx.moveTo(14, y)
       ctx.lineTo(14, y + 11)
@@ -150,7 +154,7 @@ function tiles(r: Realm) {
       ctx.lineTo(14, y + 26)
       ctx.stroke()
       ctx.fillStyle = '#ffdc83'
-      shape(17, y + 52, 4.3, 4)
+      shape(26, y + 78, 6, 4)
       ctx.fill()
     }
     ctx.restore()

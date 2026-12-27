@@ -11,10 +11,29 @@ export function structure(b: Solids, r: Realm, track: Stretch, gaps: number[]) {
   let start = -3.5
   for (const s of [...gaps, end + 6]) {
     const stop = s - 2.5
-    b.box(r.stone, 0, -0.42, -(stop + start) / 2, 6.83, 0.73, stop - start)
+    const center = -(stop + start) / 2,
+      length = stop - start,
+      edge = r.stone,
+      shade = '#101c2b'
+    // A thick bridge deck, inset capstone and shadowed underside make the
+    // route read as an ancient skyway instead of a single floating plane.
+    b.box(shade, 0, -0.58, center, 7.22, 0.36, length)
+    b.box(edge, 0, -0.38, center, 6.83, 0.73, length)
+    b.box(r.accent, 0, 0.015, center, 6.56, 0.075, length)
     for (const v of [-1, 1]) {
-      b.box(INK, v * 3.46, -0.17, -(start + stop) / 2, 0.23, 0.56, stop - start)
-      b.glow(r.accent, v * 3.46, 0.121, -(start + stop) / 2, 0.09, 0.034, stop - start)
+      const railX = v * 3.48
+      b.box(INK, railX, -0.08, center, 0.24, 0.68, length)
+      b.box(edge, railX, 0.34, center, 0.42, 0.18, length)
+      b.tube(GOLD, railX, 0.48, center, 0.18, length, PI / 2)
+      b.glow(r.accent, railX, 0.13, center, 0.09, 0.034, length)
+      // Repeated cap blocks and rivets create a readable rhythm at speed.
+      for (let z = Math.ceil(start / 9.6) * 9.6; z < stop; z += 9.6) {
+        b.addShape('bevel', edge, railX, 0.43, -z, 0.54, 0.22, 0.78)
+        b.addShape('gem', GOLD, railX, 0.53, -z - v * 0.06, 0.075, 0.1, 0.075, 0, 0, 0, true)
+      }
+      // Short piers hang below the outer edge, visible over gaps and cliffs.
+      for (let z = Math.ceil(start / 18) * 18; z < stop; z += 18)
+        b.addShape('column', shade, railX * 0.91, -1.2, -z, 0.42, 1.9, 0.42)
     }
     start = s + 2.5
   }
@@ -57,6 +76,12 @@ export function structure(b: Solids, r: Realm, track: Stretch, gaps: number[]) {
     }
     b.box(INK, 0, 1.52, -end - 3.34, 7, 3.51, 0.37)
     b.box(GOLD, 0, 3.34, -end - 3.34, 7.35, 0.21, 0.75)
+    // The fork receives a layered stone arch so a 90° turn has a spatial
+    // destination instead of ending at a thin billboard.
+    b.hoop(r.stone, 0, 3.25, -end - 3.6, 4.95)
+    b.hoop(r.accent, 0, 3.25, -end - 3.72, 4.43)
+    b.hoop(GOLD, 0, 3.25, -end - 3.84, 3.94)
+    b.halo(r.accent, 0, 3.25, -end - 3.92, 3.5)
     for (const d of [-1, 1]) {
       if (track.turn !== 0 && d !== track.turn) continue
       for (let i = 0; i < 2; i++)
@@ -105,10 +130,21 @@ function object(b: Solids, e: Entity, run: Run, px: number) {
   switch (e.kind) {
     case 'coin': {
       const f = e.pull,
-        arc = f ? f.t * f.t : 0
-      const cx = f ? f.x + (px - f.x) * arc : x,
-        cz = f ? -run.progress - f.z * (1 - arc) : z
-      const cy = f ? f.y + (run.y + 1 - f.y) * arc + Math.sin(f.t * PI) * 1.55 : (e.y ?? 0.92)
+        pullT = f ? Math.min(1, Math.max(0, f.t)) : 0
+      // A quadratic Bézier gives the magnet a visible lift and a soft landing
+      // into the player's chest instead of a straight-line teleport.
+      const cx = f
+          ? (1 - pullT) ** 2 * f.x +
+            2 * (1 - pullT) * pullT * ((f.x + px) * 0.5 + Math.sin(pullT * PI) * 0.34) +
+            pullT ** 2 * px
+          : x,
+        startZ = f ? -run.progress - f.z : z,
+        targetZ = -run.progress,
+        cz = f ? (1 - pullT) ** 2 * startZ + 2 * (1 - pullT) * pullT * ((startZ + targetZ) * 0.5) + pullT ** 2 * targetZ : z,
+        controlY = f ? Math.max(f.y, run.y + 1) + 1.35 : 0,
+        cy = f
+          ? (1 - pullT) ** 2 * f.y + 2 * (1 - pullT) * pullT * controlY + pullT ** 2 * (run.y + 1)
+          : (e.y ?? 0.92)
       // At this distance the projected coin is a few pixels wide. Keep its
       // bright silhouette without submitting the near-field bevel and relief.
       if (!f && e.s - run.progress > 23) {

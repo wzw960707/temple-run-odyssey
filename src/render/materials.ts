@@ -1,6 +1,14 @@
 import * as T from 'three'
 import { randomStream } from '../random'
 
+// Keep one quality knob for every generated texture. WebGL clamps this to the
+// device maximum, while desktop hardware can use the full value to keep stone
+// joints and metal inlays crisp during a fast camera sweep.
+let textureAnisotropy = 4
+export function setTextureAnisotropy(value: number) {
+  textureAnisotropy = Math.max(1, Math.min(4, Math.floor(value) || 1))
+}
+
 // Tileable value noise. All octaves wrap at the same edge. Keep it out of the
 // animation loop and share the same relief across every instance of a material.
 export function relief(size: number, seed: number) {
@@ -52,7 +60,7 @@ export function materialMaps(height: Float32Array, orm: Uint8Array, gain: number
     tex.generateMipmaps = true
     tex.magFilter = T.LinearFilter
     tex.minFilter = T.LinearMipmapLinearFilter
-    tex.anisotropy = 2
+    tex.anisotropy = textureAnisotropy
     tex.needsUpdate = true
     return tex
   }
@@ -67,7 +75,10 @@ function finish(kind: Surface) {
   if (cached) return cached
   const metal = kind === 'bronze',
     cloth = kind === 'fabric'
-  const n = cloth ? 256 : 512
+  // 768px is a useful middle ground for sharp relief without making the
+  // generated materials too expensive on mobile. The low-quality setting is
+  // handled by the renderer pixel ratio, so the source detail stays stable.
+  const n = cloth ? 320 : 640
   const field = relief(n, metal ? 31 : cloth ? 512 : 92)
   const h = new Float32Array(field.length)
   const albedo = new Uint8Array(h.length * 4),
@@ -97,6 +108,7 @@ function finish(kind: Surface) {
   map.wrapS = map.wrapT = T.RepeatWrapping
   map.magFilter = T.LinearFilter
   map.minFilter = T.LinearMipmapLinearFilter
+  map.anisotropy = textureAnisotropy
   const material = new T.MeshStandardMaterial({
     map,
     ...materialMaps(h, orm, metal ? 0.93 : cloth ? 0.65 : 2.35),

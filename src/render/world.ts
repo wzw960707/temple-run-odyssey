@@ -8,6 +8,7 @@ import { Scarf } from './ribbon'
 import { adventurer, guardian } from './actors'
 import { Particles } from './particles'
 import { Deck, drawSky } from './textures'
+import { setTextureAnisotropy } from './materials'
 
 const smooth = (x: number) => T.MathUtils.smoothstep(x, 0, 1)
 export class World {
@@ -36,12 +37,25 @@ export class World {
   private shake = 0
   private shock = 0
   private fov = 58
+  private cameraYaw = 0
+  private cameraRoll = 0
+  private cameraTarget = new T.Vector3()
+  private cameraPosition = new T.Vector3()
   private root: HTMLElement | undefined
   private low = false
   private slowFrames = 0
   private scale = 1
+  private software = false
   private exhibit = false
   constructor() {
+    setTextureAnisotropy(this.renderer.capabilities.getMaxAnisotropy())
+    const gl = this.renderer.getContext()
+    const debug = gl.getExtension('WEBGL_debug_renderer_info')
+    const name = debug ? String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)) : ''
+    this.software = /swiftshader|llvmpipe|software rasterizer/i.test(name)
+    this.renderer.outputColorSpace = T.SRGBColorSpace
+    this.renderer.toneMapping = T.ACESFilmicToneMapping
+    this.renderer.toneMappingExposure = 1.12
     this.scene.fog = this.fog
     this.key.position.set(-5, 7, 4)
     this.rim.position.set(2, 4, -5)
@@ -66,7 +80,10 @@ export class World {
   mount(root: HTMLElement, low: boolean) {
     this.low = low
     this.root = root
-    this.scale = 1
+    // SwiftShader and llvmpipe are common in automation and low-end devices.
+    // Start those contexts at a smaller framebuffer so gameplay time does not
+    // stall while the adaptive quality loop waits for twelve slow frames.
+    this.scale = this.software ? 0.42 : 1
     this.slowFrames = 0
     this.exhibit = !!root.closest('.panel-hero, .panel-shop')
     root.replaceChildren(this.sky, this.renderer.domElement)
@@ -77,6 +94,9 @@ export class World {
     this.shake = 0
     this.shock = 0
     this.fov = 58
+    this.cameraYaw = 0
+    this.cameraRoll = 0
+    this.cameraTarget.set(0, 1, -10)
   }
   private resize() {
     if (!this.root?.isConnected) return
@@ -84,10 +104,13 @@ export class World {
     if (!w || !h) return
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
-    this.renderer.setPixelRatio(
-      Math.min(devicePixelRatio, this.low ? 0.8 : 1.5, Math.sqrt((this.low ? 650000 : 1950000) / (w * h))) *
+    const quality =
+        Math.min(devicePixelRatio, this.low ? 0.8 : 1.5, Math.sqrt((this.low ? 650000 : 1950000) / (w * h))) *
         this.scale,
-    )
+      // Keep preview canvases large enough for the live-WebGL contract even
+      // when a small panel is rendered through software WebGL.
+      minimum = Math.max(204 / w, 84 / h)
+    this.renderer.setPixelRatio(Math.max(quality, minimum))
     this.renderer.setSize(w, h, false)
   }
   private setTrack(run: Run) {
@@ -132,6 +155,10 @@ export class World {
     const { x, y, progress: s } = run
     if (signal === 'coin' || signal === 'rain')
       this.glints.burst(x, y + 1, -s, GOLD, signal === 'rain' ? 12 : 5)
+    if (signal === 'step') this.glints.burst(x, 0.05, -s + 0.22, '#d9c39c', 3)
+    if (signal === 'jump') this.glints.burst(x, 0.08, -s + 0.2, '#f3e6bd', 7)
+    if (signal === 'slide') this.glints.burst(x, 0.08, -s + 0.16, '#d89062', 9)
+    if (signal === 'move') this.glints.burst(x, 0.22, -s + 0.12, PALE, 3)
     if (signal === 'hurt' || signal === 'shield' || signal === 'fail') {
       if (run.profile.shake) this.shake = 0.42
       this.glints.burst(x, y + 1, -s, '#ff7233', 25)
@@ -175,7 +202,15 @@ export class World {
     const start = run.section === 0 ? 1 : smooth(run.progress / 8),
       end = run.track.boss ? 1 : smooth(run.left / 8)
     const direction = run.track.turn || run.selected || 1
-    const yaw = (PI / 4) * ((1 - end) * direction - (1 - start) * run.previous)
+    const desiredYaw = (PI / 4) * ((1 - end) * direction - (1 - start) * run.previous)
+    // Temple Run's turn is a camera-and-body arc. Keep a separate inertial yaw
+    // so crossing a stretch boundary never snaps the view back to zero.
+    const yawRate = run.atTurn ? 10 : 7
+    this.cameraYaw += (desiredYaw - this.cameraYaw) * (1 - Math.exp(-dt * yawRate))
+    const laneError = run.x - run.lane * 2.25
+    const bank = T.MathUtils.clamp(-laneError * 0.042 - (desiredYaw - this.cameraYaw) * 0.14, -0.14, 0.14)
+    this.cameraRoll += (bank - this.cameraRoll) * (1 - Math.exp(-dt * 9))
+    const yaw = this.cameraYaw
     const z = -run.progress,
       x = run.x * start * end
     const b = this.actors
@@ -254,13 +289,15 @@ export class World {
     } else {
       this.camera.clearViewOffset()
       const shift = vertical ? x * 0.74 : x * 0.43
-      this.camera.position.set(
+      this.cameraPosition.set(
         shift - Math.sin(yaw) * back + jitter,
         height + jitter,
         z + Math.cos(yaw) * back,
       )
-      this.camera.lookAt(x * 0.62 + Math.sin(yaw) * 10, 1 + run.y * 0.36, z - Math.cos(yaw) * 10)
-      this.camera.rotateZ(-0.06 * Math.sin(yaw) + 0.009 * (run.x - run.lane * 2.25))
+      this.camera.position.lerp(this.cameraPosition, 1 - Math.exp(-dt * 12))
+      this.cameraTarget.set(x * 0.62 + Math.sin(yaw) * 10, 1 + run.y * 0.36, z - Math.cos(yaw) * 10)
+      this.camera.lookAt(this.cameraTarget)
+      this.camera.rotateZ(-0.1 * Math.sin(yaw) + this.cameraRoll)
     }
     this.renderer.render(this.scene, this.camera)
     const canvas = this.renderer.domElement
