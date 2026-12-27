@@ -7,7 +7,7 @@ import { structure, nearObjects } from './course'
 import { Scarf } from './ribbon'
 import { adventurer, guardian } from './actors'
 import { Particles } from './particles'
-import { Deck, drawSky } from './textures'
+import { Deck } from './textures'
 import { setTextureAnisotropy } from './materials'
 
 const smooth = (x: number) => T.MathUtils.smoothstep(x, 0, 1)
@@ -30,7 +30,8 @@ export class World {
   private ambient = new T.HemisphereLight(0xffffff, 0xd7b7af, 1.94)
   private fog = new T.Fog(0, 20, 95)
   private item = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthWrite: false }))
-  private sky = document.createElement('canvas')
+  private depth = new T.Group()
+  private depthRealm = -1
   private lastTrack: Run['track'] | undefined
   private gapMask = ''
   private pressure = 0
@@ -68,11 +69,11 @@ export class World {
       this.road,
       this.actors,
       this.deck,
+      this.depth,
       this.item,
       this.glints.points,
     )
-    this.sky.width = 1400
-    this.sky.height = 850
+    this.depth.name = 'three-dimensional-horizon'
     this.item.scale.setScalar(1.5)
     this.renderer.setClearColor(0, 0)
     window.addEventListener('resize', () => this.resize())
@@ -86,7 +87,7 @@ export class World {
     this.scale = this.software ? 0.42 : 1
     this.slowFrames = 0
     this.exhibit = !!root.closest('.panel-hero, .panel-shop')
-    root.replaceChildren(this.sky, this.renderer.domElement)
+    root.replaceChildren(this.renderer.domElement)
     this.resize()
     delete this.renderer.domElement.dataset.realm
     this.lastTrack = undefined
@@ -123,15 +124,14 @@ export class World {
     this.fog.color.set(r.fog.color)
     this.fog.near = r.fog.near
     this.fog.far = this.low ? Math.min(52, r.fog.far) : r.fog.far
-    const ctx = this.sky.getContext('2d')!
-    if (this.exhibit) {
-      const bg = ctx.createRadialGradient(1022, 390, 8, 1022, 390, 602)
-      bg.addColorStop(0, '#357885')
-      bg.addColorStop(0.56, '#153a51')
-      bg.addColorStop(1, '#071628')
-      ctx.fillStyle = bg
-      ctx.fillRect(0, 0, 1400, 850)
-    } else ctx.drawImage(drawSky(r), 0, 0)
+    // The DOM contributes a clean gradient only. Sun, starfield, ridges and
+    // clouds are real Three.js meshes so camera yaw and forward motion create
+    // depth parallax instead of a painted wallpaper effect.
+    if (this.root) {
+      const [zenith, horizon] = r.sky
+      this.root.style.background = `linear-gradient(180deg, ${zenith} 0%, ${horizon} 52%, ${r.fog.color} 100%)`
+    }
+    this.setDepthRealm(r)
     if (!this.exhibit) this.deck.setRealm(r)
     this.glints.setRealm(r)
     if (!this.exhibit) {
@@ -151,6 +151,89 @@ export class World {
       mat.needsUpdate = true
     }
   }
+  private setDepthRealm(r: Run['realm']) {
+    if (this.depthRealm === r.index) return
+    this.depthRealm = r.index
+    while (this.depth.children.length) {
+      const child = this.depth.children.pop()!
+      child.traverse((node) => {
+        const mesh = node as T.Mesh
+        if (mesh.geometry) mesh.geometry.dispose()
+        const material = mesh.material as T.Material | T.Material[] | undefined
+        if (Array.isArray(material)) material.forEach((m) => m.dispose())
+        else material?.dispose()
+      })
+    }
+    const accent = new T.Color(r.accent)
+    const haze = new T.Color(r.fog.color)
+    const distant = new T.Color(r.stone).lerp(haze, 0.62)
+    const basic = (color: T.ColorRepresentation, opacity = 1) =>
+      new T.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity > 0.8 })
+    const sun = new T.Mesh(new T.SphereGeometry(4.6, 24, 16), basic(r.chapter >= 6 ? r.accent : '#ffe8a6'))
+    sun.position.set(13, 14, -74)
+    this.depth.add(sun)
+    for (let i = 0; i < 4; i++) {
+      const ring = new T.Mesh(new T.TorusGeometry(6.3 + i * 1.2, 0.055 + i * 0.018, 8, 96), basic(accent, 0.34 - i * 0.045))
+      ring.position.set(13, 14, -74 - i * 0.14)
+      ring.rotation.z = -0.18 + i * 0.12
+      this.depth.add(ring)
+    }
+    const starPositions: number[] = []
+    const rnd = (n: number) => {
+      const x = Math.sin(n * 91.17 + r.index * 17.3) * 43758.5453
+      return x - Math.floor(x)
+    }
+    for (let i = 0; i < 380; i++) {
+      starPositions.push(rnd(i) * 100 - 50, 5 + rnd(i + 3) * 33, -18 - rnd(i + 7) * 180)
+    }
+    const starGeo = new T.BufferGeometry()
+    starGeo.setAttribute('position', new T.Float32BufferAttribute(starPositions, 3))
+    const stars = new T.Points(starGeo, new T.PointsMaterial({ color: r.chapter >= 6 ? accent : '#d9f3ff', size: 0.18, transparent: true, opacity: r.chapter >= 6 ? 0.95 : 0.42, sizeAttenuation: true, depthWrite: false }))
+    stars.frustumCulled = false
+    this.depth.add(stars)
+    // Layered cones and floating islands form a volumetric horizon. They are
+    // repeated along the route so the silhouette remains spatial during turns.
+    for (let layer = 0; layer < 3; layer++) {
+      const z = -42 - layer * 55
+      for (let i = 0; i < 13; i++) {
+        const side = i % 2 ? 1 : -1
+        const x = side * (7 + (i % 6) * 2.6)
+        const mountain = new T.Mesh(new T.ConeGeometry(3.2 + (i % 3) * 1.1, 8 + (i % 4) * 2.8, 7), basic(distant.clone().lerp(haze, layer * 0.15), 0.88))
+        mountain.position.set(x, 1.8 + (i % 3) * 0.35, z - (i % 4) * 3)
+        mountain.scale.x = 1.35
+        this.depth.add(mountain)
+      }
+      for (const side of [-1, 1]) {
+        const island = new T.Mesh(new T.ConeGeometry(2.5, 4.5, 7), basic(r.stone, 0.94))
+        island.position.set(side * (12 + layer * 2), 7 - layer * 1.4, z - 17)
+        island.rotation.x = Math.PI
+        this.depth.add(island)
+        const crown = new T.Mesh(new T.SphereGeometry(2.7, 12, 7), basic(r.foliage, 0.6))
+        crown.position.set(side * (12 + layer * 2), 9 - layer * 1.4, z - 17)
+        crown.scale.set(1.25, 0.24, 1.05)
+        this.depth.add(crown)
+      }
+    }
+    // Transparent cloud volumes sit at different depths and catch the realm
+    // light without becoming a flat painted band.
+    for (let i = 0; i < 14; i++) {
+      const cloud = new T.Mesh(new T.SphereGeometry(2.4 + (i % 3) * 1.2, 12, 8), basic(i % 2 ? r.fog.color : '#e8f6f2', 0.075))
+      cloud.position.set((rnd(i + 80) - 0.5) * 38, -0.5 + rnd(i + 81) * 7, -22 - rnd(i + 82) * 135)
+      cloud.scale.set(2.8, 0.35, 1.45)
+      this.depth.add(cloud)
+    }
+    // A distant processional temple gives the eye a destination and varies
+    // with each realm through its stone and accent materials.
+    for (let i = 0; i < 7; i++) {
+      const tower = new T.Mesh(new T.BoxGeometry(1.3 + (i % 2) * 0.8, 5 + (i % 3) * 2, 1.25), basic(r.stone, 0.74))
+      tower.position.set((i - 3) * 4.4, 2.4 + (i % 3), -58 - (i % 2) * 15)
+      this.depth.add(tower)
+      const cap = new T.Mesh(new T.ConeGeometry(1.1, 2, 4), basic(accent, 0.7))
+      cap.position.set(tower.position.x, tower.position.y + tower.scale.y * 0.5 + 1, tower.position.z)
+      this.depth.add(cap)
+    }
+  }
+
   feedback(run: Run, signal: Signal) {
     const { x, y, progress: s } = run
     if (signal === 'coin' || signal === 'rain')

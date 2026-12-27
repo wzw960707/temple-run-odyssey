@@ -236,86 +236,67 @@ export function guardian(
   portrait: boolean,
 ) {
   if (pressure < 0.025) return
-  const t = run.time,
-    boss = run.track.boss
-  const stone = boss ? '#582435' : '#293850',
-    jaw = boss ? '#281629' : '#111d34'
-  const eye = boss ? '#ffdb5d' : '#ff5926',
-    edge = boss ? '#ffe9aa' : '#e7c489'
+  const t = run.time
+  const boss = run.track.boss
+  const stone = boss ? '#63283b' : '#344862'
+  const shade = boss ? '#24172d' : '#121e32'
+  const eye = boss ? '#ffdf63' : '#ff713c'
+  const edge = boss ? '#ffe9aa' : '#d6b77b'
   const gap = portrait ? 3.37 : 3.1
   const side = portrait ? -1 : 1
   const offset = side * (portrait ? 1.14 : 2.25)
-  const height = (portrait ? 1.7 : 2.48) - (1 - pressure) * 2.66 + 0.087 * Math.cos(t * 8)
+  const px = x - Math.sin(yaw) * gap + Math.cos(yaw) * offset
+  const pz = z + Math.cos(yaw) * gap + Math.sin(yaw) * offset
   const scale = portrait ? 0.68 : 0.87
-  b.origin(
-    x - Math.sin(yaw) * gap + Math.cos(yaw) * offset,
-    height,
-    z + Math.cos(yaw) * gap + Math.sin(yaw) * offset,
-    0.16,
-    -yaw - side * 0.19,
-    0.08 * Math.sin(t * 5),
-    scale,
-  )
-  b.addShape('body', jaw, 0, -1, -0.52, 2.81, 2.33, 1.8)
-  b.addShape('mask', brass, 0, 0.03, -0.086, 1.86, 1.83, 1.56)
-  b.addShape('mask', stone, 0, 0, 0.03, 1.744, 1.78, 1.486)
-  b.addShape('mask', jaw, 0, -0.368, 0.56, 0.84, 0.807, 0.596)
-  // The split crest frames an inset gem. Warm highlights trace the carved planes.
-  b.addShape('gem', brass, 0, 0.458, 0.723, 0.71, 1.52, 0.313)
-  b.addShape('gem', jaw, 0, 0.53, 0.865, 0.5, 0.86, 0.131)
-  b.addShape('gem', eye, 0, 0.51, 0.94, 0.268, 0.503, 0.092, 0, 0, 0, true)
-  b.halo(eye, 0, 0.51, 0.99, 1.08)
-  b.addShape('gem', edge, 0, -0.107, 0.898, 0.34, 0.724, 0.187)
+  const stride = Math.sin(t * 8.2)
+  const rebound = Math.abs(Math.cos(t * 8.2)) * 0.07
+  b.shadow(px, pz, 3.35 * scale, 2.65 * scale)
+  // The origin is the bridge surface. Every boot sole is above y=0, which
+  // keeps the warden grounded while still allowing the articulated stride.
+  b.origin(px, 0, pz, 0.1 + pressure * 0.14, -yaw - side * 0.19, 0.04 * Math.sin(t * 5), scale)
+  b.addShape('body', shade, 0, 1.52 + rebound, 0, 2.65, 2.28, 1.74)
+  b.addShape('mantle', stone, 0, 1.66 + rebound, -0.1, 2.44, 1.58, 1.58)
+  b.addShape('mask', stone, 0, 2.45 + rebound, 0.02, 1.82, 1.72, 1.48)
+  b.addShape('mask', shade, 0, 2.33 + rebound, 0.56, 0.89, 0.74, 0.62)
+  b.addShape('gem', edge, 0, 2.93 + rebound, 0.66, 0.68, 1.3, 0.3)
+  b.addShape('gem', shade, 0, 2.98 + rebound, 0.79, 0.47, 0.78, 0.13)
+  b.addShape('gem', eye, 0, 2.97 + rebound, 0.87, 0.28, 0.48, 0.09, 0, 0, 0, true)
+  b.halo(eye, 0, 2.97 + rebound, 0.96, 1.16)
+  b.addShape('gem', edge, 0, 2.36 + rebound, 0.86, 0.34, 0.68, 0.18)
   for (const v of [-1, 1]) {
-    const alpha = v < 0 ? PI : 0
-    b.addShape('tusk', brass, v * 0.723, 0.972, 0.08, 0.52, 1.41, 0.625, -0.09, alpha, -0.39)
-    b.addShape('tusk', stone, v * 0.739, 1.029, 0.138, 0.405, 1.336, 0.493, -0.13, alpha, -0.39)
-    b.addShape('band', GOLD, v * 0.742, 0.543, 0.097, 0.721, 0.626, 0.691, PI / 2, 0, -0.45 * v)
-    for (let i = 0; i < 3; i++) {
-      b.addShape(
-        'mask',
-        i === 1 ? brass : stone,
-        v * (0.704 + 0.099 * i),
-        0.191 - 0.318 * i,
-        0.23,
-        0.65,
-        0.88,
-        0.65,
-        0.18,
-        0,
-        -0.52 * v,
-      )
-      b.addShape(
-        'gem',
-        brass,
-        v * (0.36 + 0.101 * i),
-        -0.312 - 0.121 * i,
-        0.694 - i * 0.071,
-        0.58,
-        0.182,
-        0.222,
-        0,
-        0,
-        v * 0.64,
-      )
-    }
-    b.addShape('sphere', jaw, v * 0.384, 0.029, 0.694, 0.77, 0.38, 0.17, 0, 0.26 * v, 0.36 * v)
-    b.addShape('sphere', eye, v * 0.362, 0.013, 0.798, 0.51, 0.158, 0.081, 0, 0.28 * v, 0.324 * v, true)
-    b.halo(eye, v * 0.358, 0, 0.873, 0.924)
-    b.addShape('gem', edge, v * 0.44, 0.212, 0.746, 0.876, 0.19, 0.21, 0, 0.17 * v, v * 0.424)
-    b.addShape('tusk', edge, v * 0.251, -0.544, 0.887, 0.152, 0.474, 0.14, 0, alpha, PI - 0.17)
-    const reach = Math.sin(t * 7) * v
-    b.addShape('mask', stone, 1.244 * v, -0.61, -0.51, 1.476, 1.62, 1.59, 0, 0, 0.33 * v)
-    b.addShape('mantle', brass, 1.342 * v, -0.113, -0.584, 1.27, 0.49, 1.477, 0, 0, -0.27 * v)
-    b.addShape('limb', stone, 1.76 * v, -0.55 + 0.237 * reach, -1.07, 1.045, 1.77, 1.099, 1.21)
-    b.tube(brass, v * 1.76, -0.31 + 0.27 * reach, -1.73, 1.106, 0.31, PI / 2)
-    b.addShape('sphere', jaw, v * 1.76, -0.24 + 0.27 * reach, -1.94, 1.13, 0.934, 0.872)
+    const armSwing = stride * v * 0.5
+    b.addShape('tusk', edge, v * 0.72, 3.05 + rebound, 0.03, 0.51, 1.42, 0.61, -0.1, v < 0 ? PI : 0, -0.38)
+    b.addShape('mask', stone, v * 0.74, 2.55 + rebound, 0.18, 0.56, 1.2, 0.58, 0.1, 0, -v * 0.46)
+    b.addShape('limb', stone, v * 1.42, 1.62 + armSwing * 0.2, -0.22, 0.8, 1.68, 0.83, 1.08 + armSwing)
+    b.tube(edge, v * 1.43, 1.05 + armSwing * 0.2, -0.62, 0.82, 0.25, PI / 2)
+    b.addShape('sphere', shade, v * 1.43, 0.81 + armSwing * 0.2, -0.83, 0.86, 0.76, 0.7)
     for (let i = -1; i <= 1; i++) {
-      const fx = (1.76 + i * 0.31) * v,
-        fy = -0.067 + reach * 0.27 - 0.15 * Math.abs(i)
-      b.addShape('limb', stone, fx, fy, -2.16, 0.352, 0.76, 0.355, 1.31)
-      b.addShape('tusk', brass, fx, fy + 0.106, -2.685, 0.236, 0.747, 0.251, -1.4, 0, -0.27)
+      const clawX = v * (1.43 + i * 0.25)
+      b.addShape('tusk', edge, clawX, 0.38, -1.12, 0.2, 0.7, 0.22, -1.35, 0, -0.24 * v)
     }
   }
+  // Two complete legs alternate their stride. The planted foot is always at
+  // the bridge plane, with dust and core light selling weight and momentum.
+  for (const v of [-1, 1]) {
+    const phase = stride * v
+    const thigh = -0.1 + phase * 0.46
+    const shin = -0.14 + phase * 0.78
+    const kneeY = 0.76 + Math.max(0, -phase) * 0.16
+    const kneeZ = -Math.sin(thigh) * 0.42
+    const footY = Math.max(0.14, kneeY - 0.45 * Math.cos(shin))
+    const footZ = kneeZ - 0.45 * Math.sin(shin)
+    b.addShape('limb', stone, v * 0.57, kneeY * 0.55, kneeZ * 0.5, 0.55, 0.95, 0.57, thigh)
+    b.addShape('sphere', shade, v * 0.57, kneeY, kneeZ, 0.5, 0.5, 0.5)
+    b.addShape('limb', stone, v * 0.57, (kneeY + footY) * 0.5, (kneeZ + footZ) * 0.5, 0.48, 0.92, 0.5, shin)
+    b.addShape('boot', shade, v * 0.57, footY, footZ - 0.05, 0.6, 0.36, 0.82, shin * 0.5)
+    b.tube(edge, v * 0.57, footY + 0.22, footZ, 0.3, 0.08, shin)
+    b.addShape('gem', eye, v * 0.57, footY + 0.12, footZ - 0.43, 0.12, 0.22, 0.08, 0, 0, 0, true)
+    for (let i = 0; i < 3; i++) {
+      const dust = 0.18 + i * 0.18
+      b.addShape('gem', edge, v * (0.57 + Math.sin(t * 7 + i) * dust), 0.08 + i * 0.07, footZ - 0.26 + Math.cos(t * 6 + i) * 0.16, 0.11, 0.2, 0.11, 0, 0, t * 3 + i, true)
+    }
+  }
+  b.hoop(eye, 0, 1.76 + rebound, 0.08, 1.12, 0, t * 0.4)
+  b.glow(eye, 0, 1.7 + rebound, 0.29, 0.42, 0.42, 0.08, 0.78)
   b.reset()
 }

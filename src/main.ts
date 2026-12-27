@@ -121,6 +121,10 @@ async function preview(mode: 'atlas' | 'chapters' | 'shop' | 'hero', index: numb
   if (!renderer) return
   const realm = mode === 'chapters' ? index * REALMS_PER_CHAPTER : mode === 'atlas' ? index : 0
   const demo = new Run({ ...p, unlocked: [] }, { start: realm, challenge: false, seed: 124 })
+  sound.arm()
+  sound.setMode('explore')
+  sound.setScene(demo.realm.chapter, demo.realm.index)
+  sound.start()
   if (mode === 'shop') demo.track.entities = [{ kind: 'item', power: powers[index], s: 8, lane: 0 }]
   if (mode === 'hero') demo.track.entities = []
   const start = performance.now()
@@ -153,6 +157,7 @@ async function startGame() {
   if (!renderer) return
   p.storySeen = true
   hud = new Hud()
+  sound.setMode('run')
   run = new Run(p, pending, (s, detail) => {
     const g = run!
     sound.play(s, g.combo)
@@ -162,6 +167,7 @@ async function startGame() {
     if (p.shake && s === 'hurt') navigator.vibrate?.(70)
   })
   persist()
+  sound.setScene(run.realm.chapter, run.realm.index)
   hud.update(run)
   renderer.draw(run, 0)
   resume(1.55)
@@ -185,7 +191,8 @@ function loop(now: number) {
     hud.cue(ready > 0.4 ? String(Math.ceil((ready - 0.4) * 2)) : ready > 0 ? '奔跑！' : '')
   } else run.advance(dt)
   sound.tension = run.close || run.flying ? 1 : Math.min(0.84, (run.speed - 14) / 8)
-  sound.chapter = run.realm.chapter
+  sound.setScene(run.realm.chapter, run.realm.index)
+  sound.setMode(run.close ? 'pursuit' : run.flying || run.active('boost') || run.combo >= 12 ? 'boost' : 'run')
   world.draw(run, dt)
   hud.update(run)
   if (run.result !== 'running') {

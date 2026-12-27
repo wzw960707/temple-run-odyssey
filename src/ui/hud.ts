@@ -133,7 +133,7 @@ export class Hud {
           : d === 1
             ? '向右转'
             : '向左转'
-      banner = `<div class="direction ${correct ? 'ack' : ''}">${d <= 0 ? icon('ArrowLeft', 36) : ''}${label}${d >= 0 ? icon('ArrowRight', 36) : ''}</div>`
+      banner = `<div class="direction ${correct ? 'ack' : ''}"><span class="turn-glyph">${d <= 0 ? icon('ArrowLeft', 22) : ''}${d >= 0 ? icon('ArrowRight', 22) : ''}</span><span>${label}</span><i aria-hidden="true"></i></div>`
     } else if (!g.safe) {
       const hazard = g.actionHint
       if (hazard) {
