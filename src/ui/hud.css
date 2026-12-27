@@ -1,0 +1,359 @@
+.stage,
+.hud,
+.danger,
+.speed-lines {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+}
+.stage {
+  background: #031526;
+}
+.hud,
+.danger,
+.speed-lines {
+  pointer-events: none;
+}
+.hud {
+  font:
+    600 17px Cinzel,
+    var(--serif);
+  color: #fff7d9;
+  text-align: center;
+  text-shadow:
+    0 2px 4px #030813,
+    0 0 8px #03081385;
+  background: linear-gradient(#04132eb0, transparent 22% 76%, #06153447);
+}
+.hud button,
+.hud button * {
+  pointer-events: auto;
+}
+.meters,
+.where,
+.run-tools,
+#combo,
+#effects,
+#skill,
+#feedback,
+#realm-intro,
+#hint,
+#pursuit,
+#ready {
+  position: absolute;
+}
+.meters,
+.run-tools,
+.where {
+  top: max(3.7vh, env(safe-area-inset-top));
+}
+.meters {
+  text-align: left;
+  left: 3vw;
+}
+.meters strong {
+  font-size: clamp(28px, 3.1vw, 65px);
+  line-height: 1;
+}
+.meters > div {
+  display: flex;
+  align-items: center;
+  gap: 0.42em;
+  margin-top: 8px;
+  color: var(--gold);
+}
+.meters span {
+  height: 1em;
+  width: 1px;
+  background: #ffffff6e;
+  margin: 0 0.36em;
+}
+#meters {
+  color: #fff7d9;
+}
+.where {
+  left: 50%;
+  translate: -50%;
+  min-width: 235px;
+}
+.where b {
+  letter-spacing: 0.09em;
+}
+.where .progress {
+  height: 4px;
+  background: #0713278e;
+}
+.where small {
+  font-size: 13px;
+}
+.run-tools {
+  right: 3vw;
+}
+.run-tools button {
+  background: #09192ab8;
+}
+#combo {
+  right: 3.5%;
+  top: 15%;
+  font-size: 30px;
+}
+#combo small {
+  font-size: 15px;
+  letter-spacing: 0.1em;
+}
+#combo b {
+  color: var(--gold);
+  font-size: 22px;
+}
+#effects {
+  top: 22%;
+  left: 3%;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 5px;
+}
+#effects > div {
+  background: #041529c4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-left: 2px solid currentColor;
+  font-size: 14px;
+}
+#realm-intro,
+#hint,
+#pursuit,
+#ready,
+#feedback {
+  left: 50%;
+  translate: -50%;
+  white-space: nowrap;
+}
+#realm-intro {
+  top: 16%;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 16px 56px;
+  background: linear-gradient(90deg, transparent, #05172cd4 24%, #05172cd4 76%, transparent);
+  animation: arrive 0.36s;
+}
+#realm-intro span {
+  font: 15px/1.5 system-ui;
+}
+#hint {
+  top: 19%;
+  font-size: 20px;
+}
+#hint > div,
+#pursuit {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  justify-content: center;
+  background: #0a182de3;
+  border: 1px solid #ffcc74b8;
+  color: #ffe4a6;
+  padding: 0.43em 1.1em;
+  border-radius: 4px;
+  animation: arrive 0.19s;
+}
+#hint .direction {
+  font-size: 26px;
+  background: #773818eb;
+  color: #ffefaf;
+}
+#hint .ack {
+  background: #005344ea;
+  border-color: #89ffe2;
+  color: #c0ffed;
+}
+#pursuit {
+  bottom: 6%;
+  background: #7e2325de;
+  color: #ffdcbe;
+  border: 1px solid #ff7554;
+}
+#pursuit:empty {
+  display: none;
+}
+#feedback {
+  bottom: 16%;
+  color: #fff3aa;
+  font-size: 22px;
+  letter-spacing: 0.1em;
+}
+#ready {
+  top: 39%;
+  font-size: 47px;
+  letter-spacing: 0.1em;
+  color: var(--gold);
+}
+#skill {
+  width: 78px;
+  aspect-ratio: 1;
+  right: 5%;
+  bottom: 10%;
+  background: conic-gradient(#ffda70 var(--energy), #142134aa var(--energy));
+  box-shadow: 0 3px 12px #0004;
+  border-radius: 50%;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  text-shadow: inherit;
+}
+#skill b {
+  position: absolute;
+  top: 107%;
+  white-space: nowrap;
+}
+#skill span {
+  position: absolute;
+  inset: 5px;
+  border: 1px solid #dfc99590;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(#193e46, #0e2332);
+}
+#skill.charged {
+  color: #ffe389;
+  box-shadow:
+    0 0 13px #fcf08496,
+    0 0 28px #ffad2482;
+}
+#skill.charged svg {
+  fill: currentColor;
+}
+.alarm .danger {
+  box-shadow: inset 0 0 7vw #ff3516a1;
+  animation: pulse 0.54s linear alternate infinite;
+}
+.fast .speed-lines {
+  background: repeating-conic-gradient(
+    from 140deg at 50% 42%,
+    transparent 0 3deg,
+    #ffffff8c 3.02deg 3.28deg,
+    transparent 3.31deg 7deg
+  );
+  mask-image: radial-gradient(ellipse, transparent 42%, #0005 69%, black);
+  animation: speed 0.4s linear infinite;
+}
+@keyframes speed {
+  to {
+    transform: scale(1.21);
+    opacity: 0.3;
+  }
+}
+@media (max-width: 680px) {
+  .hud {
+    font-size: 13px;
+  }
+  .meters,
+  .where,
+  .run-tools {
+    top: max(2.4vh, env(safe-area-inset-top));
+  }
+  .meters strong {
+    font-size: 22px;
+  }
+  .meters > div {
+    font-size: 12px;
+    margin-top: 3px;
+    gap: 0.21em;
+  }
+  .where {
+    width: 42%;
+    min-width: 0;
+    left: 55%;
+  }
+  .where b {
+    font-size: 13px;
+  }
+  .where small {
+    font-size: 11px;
+  }
+  #hint {
+    font-size: 16px;
+  }
+  #hint .direction {
+    font-size: 20px;
+  }
+  #combo {
+    top: 12%;
+    font-size: 19px;
+  }
+  #combo small {
+    font-size: 12px;
+  }
+  #realm-intro {
+    width: 100%;
+    white-space: normal;
+    padding: 11px 24px;
+  }
+  #realm-intro b {
+    font-size: 24px;
+  }
+  #realm-intro span {
+    font-size: 12px;
+  }
+  #effects {
+    top: 28%;
+  }
+  #effects > div {
+    font-size: 11px;
+    padding: 5px 8px;
+  }
+  #skill {
+    width: 62px;
+    bottom: 8%;
+    font-size: 14px;
+  }
+  #feedback {
+    bottom: 19%;
+    font-size: 18px;
+  }
+  #pursuit {
+    bottom: 4%;
+  }
+}
+@media (max-height: 520px) {
+  .hud {
+    font-size: 13px;
+  }
+  .meters strong {
+    font-size: 24px;
+  }
+  .meters > div {
+    margin: 0;
+  }
+  #skill {
+    width: 54px;
+    bottom: 13%;
+    font-size: 12px;
+  }
+  #hint {
+    top: 18%;
+    font-size: 15px;
+  }
+  #realm-intro {
+    padding: 5px 25px;
+    gap: 0;
+  }
+  #realm-intro b {
+    font-size: 21px;
+  }
+  #realm-intro span {
+    font-size: 12px;
+  }
+  #ready {
+    font-size: 24px;
+    top: 44%;
+  }
+  #combo {
+    font-size: 17px;
+    top: 19%;
+  }
+}
